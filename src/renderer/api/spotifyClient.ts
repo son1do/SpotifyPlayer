@@ -172,23 +172,30 @@ export async function setPlaybackVolume(volumePercent: number): Promise<void> {
   await requestSpotify(`/me/player/volume?volume_percent=${clamped}`, { method: 'PUT' });
 }
 
-export async function checkTrackSaved(trackId: string): Promise<boolean> {
+function toTrackUri(trackIdOrUri: string): string {
+  return trackIdOrUri.startsWith('spotify:') ? trackIdOrUri : `spotify:track:${trackIdOrUri}`;
+}
+
+export async function checkTrackSaved(trackIdOrUri: string): Promise<boolean> {
+  const uri = toTrackUri(trackIdOrUri);
   const result = await requestSpotify<boolean[]>(
-    `/me/tracks/contains?ids=${encodeURIComponent(trackId)}`,
+    `/me/library/contains?uris=${encodeURIComponent(uri)}`,
     {},
     false
   );
   return Boolean(result?.[0]);
 }
 
-export async function saveTrack(trackId: string): Promise<void> {
-  await requestSpotify(`/me/tracks?ids=${encodeURIComponent(trackId)}`, {
+export async function saveTrack(trackIdOrUri: string): Promise<void> {
+  const uri = toTrackUri(trackIdOrUri);
+  await requestSpotify(`/me/library?uris=${encodeURIComponent(uri)}`, {
     method: 'PUT',
   });
 }
 
-export async function removeSavedTrack(trackId: string): Promise<void> {
-  await requestSpotify(`/me/tracks?ids=${encodeURIComponent(trackId)}`, {
+export async function removeSavedTrack(trackIdOrUri: string): Promise<void> {
+  const uri = toTrackUri(trackIdOrUri);
+  await requestSpotify(`/me/library?uris=${encodeURIComponent(uri)}`, {
     method: 'DELETE',
   });
 }

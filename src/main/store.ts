@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   uiScale: 1,
   showLyrics: true,
+  enableWebPlayback: true,
 };
 
 function getSettingsPath(): string {
@@ -75,6 +76,10 @@ export function loadSettings(): AppSettings {
           typeof parsed.showLyrics === 'boolean'
             ? parsed.showLyrics
             : DEFAULT_SETTINGS.showLyrics,
+        enableWebPlayback:
+          typeof parsed.enableWebPlayback === 'boolean'
+            ? parsed.enableWebPlayback
+            : DEFAULT_SETTINGS.enableWebPlayback,
         windowPosition:
           parsed.windowPosition &&
           typeof parsed.windowPosition.x === 'number' &&

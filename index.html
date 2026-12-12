@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com data:; connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://lrclib.net;"
+      content="default-src 'self'; script-src 'self' https://sdk.scdn.co; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com data:; media-src 'self' blob: https:; frame-src 'self' https://sdk.scdn.co https://*.spotify.com; worker-src 'self' blob:; connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://*.scdn.co https://*.spotifycdn.com https://*.akamaized.net https://*.cloudfront.net https://lrclib.net;"
     />
     <title>Spotify Mini Player</title>
   </head>

@@ -14,7 +14,14 @@ export interface AppSettings {
   theme: ThemeMode;
   uiScale: UiScale;
   showLyrics: boolean;
+  enableWebPlayback: boolean;
   windowPosition?: WindowPosition;
+}
+
+export interface WidevineStatus {
+  available: boolean;
+  ready: boolean;
+  detail: string;
 }
 
 export interface AuthStatus {
@@ -113,6 +120,8 @@ export interface ElectronAPI {
   setTheme: (theme: ThemeMode) => Promise<ThemeMode>;
   setUiScale: (scale: UiScale) => Promise<UiScale>;
   setShowLyrics: (show: boolean) => Promise<boolean>;
+  setEnableWebPlayback: (enabled: boolean) => Promise<boolean>;
+  getWidevineStatus: () => Promise<WidevineStatus>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   setOverlayOpen: (open: boolean) => Promise<void>;
   getClickThrough: () => Promise<ClickThroughState>;

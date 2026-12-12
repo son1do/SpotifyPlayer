@@ -8,6 +8,7 @@ import type {
   UiScale,
   UpdateInfo,
   ViewMode,
+  WidevineStatus,
 } from '../shared/types';
 
 const electronAPI: ElectronAPI = {
@@ -24,6 +25,10 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('settings:setUiScale', scale) as Promise<UiScale>,
   setShowLyrics: (show: boolean) =>
     ipcRenderer.invoke('settings:setShowLyrics', show) as Promise<boolean>,
+  setEnableWebPlayback: (enabled: boolean) =>
+    ipcRenderer.invoke('settings:setEnableWebPlayback', enabled) as Promise<boolean>,
+  getWidevineStatus: () =>
+    ipcRenderer.invoke('player:getWidevineStatus') as Promise<WidevineStatus>,
   setSettingsOpen: (open: boolean) =>
     ipcRenderer.invoke('window:setSettingsOpen', open) as Promise<void>,
   setOverlayOpen: (open: boolean) =>

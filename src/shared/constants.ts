@@ -4,6 +4,9 @@ export const SPOTIFY_REDIRECT_PATH = '/callback';
 export const SPOTIFY_REDIRECT_URI = `http://${SPOTIFY_REDIRECT_HOST}:${SPOTIFY_REDIRECT_PORT}${SPOTIFY_REDIRECT_PATH}`;
 
 export const SPOTIFY_SCOPES = [
+  'streaming',
+  'user-read-email',
+  'user-read-private',
   'user-read-playback-state',
   'user-modify-playback-state',
   'user-read-currently-playing',
@@ -23,5 +26,5 @@ export const WINDOW_SIZES = {
   cover: { width: 256, height: 292 },
   mini: { width: 336, height: 66 },
   expanded: { width: 684, height: 448 },
-  settings: { width: 364, height: 516 },
+  settings: { width: 364, height: 564 },
 } as const;

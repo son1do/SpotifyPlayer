@@ -1,4 +1,7 @@
+import * as electron from 'electron';
 import { app, BrowserWindow, globalShortcut, ipcMain, screen, shell } from 'electron';
+import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { SPOTIFY_REDIRECT_URI, WINDOW_SIZES } from '../shared/constants';
 import type {
@@ -9,6 +12,7 @@ import type {
   UiScale,
   UpdateInfo,
   ViewMode,
+  WidevineStatus,
 } from '../shared/types';
 import {
   getValidAccessToken,
@@ -25,6 +29,13 @@ const CLICK_THROUGH_SHORTCUT = 'CommandOrControl+Shift+L';
 const CLICK_THROUGH_SHORTCUT_LABEL = 'Ctrl+Shift+L';
 
 let mainWindow: BrowserWindow | null = null;
+let rendererServer: http.Server | null = null;
+let rendererBaseUrl: string | null = null;
+let widevineStatus: WidevineStatus = {
+  available: false,
+  ready: false,
+  detail: '初期化前',
+};
 let settings: AppSettings = {
   clientId: '',
   alwaysOnTop: true,
@@ -32,6 +43,7 @@ let settings: AppSettings = {
   theme: 'dark',
   uiScale: 1,
   showLyrics: true,
+  enableWebPlayback: true,
 };
 let isSettingsOpen = false;
 let isOverlayOpen = false;
@@ -169,6 +181,127 @@ function isPositionVisible(x: number, y: number, width: number, height: number):
   });
 }
 
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+};
+
+interface CastlabsComponentsApi {
+  whenReady: () => Promise<void>;
+  status?: () => Record<string, unknown>;
+}
+
+async function initWidevine(): Promise<void> {
+  const components = (electron as unknown as { components?: CastlabsComponentsApi }).components;
+  if (!components || typeof components.whenReady !== 'function') {
+    widevineStatus = {
+      available: false,
+      ready: false,
+      detail: 'Castlabs Widevine コンポーネントが見つかりません',
+    };
+    return;
+  }
+
+  try {
+    await components.whenReady();
+    const rawStatus = typeof components.status === 'function' ? components.status() : null;
+    const summary =
+      rawStatus && typeof rawStatus === 'object'
+        ? Object.entries(rawStatus)
+            .map(([k, v]) => {
+              const info = v as { status?: string; version?: string } | null;
+              return info?.status ? `${k}:${info.status}${info.version ? `(${info.version})` : ''}` : k;
+            })
+            .join(', ')
+        : 'ready';
+    widevineStatus = {
+      available: true,
+      ready: true,
+      detail: summary || 'ready',
+    };
+  } catch (err) {
+    widevineStatus = {
+      available: true,
+      ready: false,
+      detail: err instanceof Error ? err.message : 'Widevine の初期化に失敗しました',
+    };
+  }
+}
+
+async function startRendererServer(): Promise<string> {
+  if (rendererBaseUrl) return rendererBaseUrl;
+  const rendererDir = path.join(app.getAppPath(), 'dist', 'renderer');
+
+  const server = http.createServer((req, res) => {
+    try {
+      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+      let pathname = decodeURIComponent(reqUrl.pathname);
+      if (pathname === '/' || pathname === '') {
+        pathname = '/index.html';
+      }
+
+      const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
+      let filePath = path.join(rendererDir, safePath);
+
+      if (!filePath.startsWith(rendererDir)) {
+        res.writeHead(403);
+        res.end('Forbidden');
+        return;
+      }
+
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        if (path.extname(filePath)) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        filePath = path.join(rendererDir, 'index.html');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      const content = fs.readFileSync(filePath);
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Cache-Control': 'no-cache',
+      });
+      res.end(content);
+    } catch {
+      res.writeHead(500);
+      res.end('Internal Server Error');
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    server.close();
+    throw new Error('Failed to bind local renderer server');
+  }
+
+  rendererServer = server;
+  rendererBaseUrl = `http://127.0.0.1:${address.port}`;
+  return rendererBaseUrl;
+}
+
 function getAuthStatus(): AuthStatus {
   return {
     authenticated: isAuthenticated(),
@@ -247,6 +380,8 @@ function createWindow(): void {
 
   if (isDev) {
     void mainWindow.loadURL('http://127.0.0.1:5173');
+  } else if (rendererBaseUrl) {
+    void mainWindow.loadURL(rendererBaseUrl);
   } else {
     void mainWindow.loadFile(path.join(app.getAppPath(), 'dist', 'renderer', 'index.html'));
   }
@@ -308,6 +443,14 @@ function registerIpcHandlers(): void {
     applyWindowSize();
     return settings.showLyrics;
   });
+
+  ipcMain.handle('settings:setEnableWebPlayback', (_event, enabled: boolean) => {
+    settings = { ...settings, enableWebPlayback: Boolean(enabled) };
+    saveSettings(settings);
+    return settings.enableWebPlayback;
+  });
+
+  ipcMain.handle('player:getWidevineStatus', () => widevineStatus);
 
   ipcMain.handle('window:setSettingsOpen', (_event, open: boolean) => {
     isSettingsOpen = Boolean(open);
@@ -372,7 +515,16 @@ if (!gotSingleInstanceLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    await initWidevine();
+    if (!isDev) {
+      try {
+        await startRendererServer();
+      } catch {
+        // Fallback to loadFile if local HTTP server fails
+      }
+    }
+
     registerIpcHandlers();
     createWindow();
 
@@ -389,6 +541,11 @@ if (!gotSingleInstanceLock) {
 
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
+    if (rendererServer) {
+      rendererServer.close();
+      rendererServer = null;
+      rendererBaseUrl = null;
+    }
   });
 
   app.on('window-all-closed', () => {

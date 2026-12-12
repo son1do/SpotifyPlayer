@@ -2,9 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AppSettings,
   AuthStatus,
+  ClickThroughState,
   ElectronAPI,
   ThemeMode,
   UiScale,
+  UpdateInfo,
   ViewMode,
 } from '../shared/types';
 
@@ -26,6 +28,21 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('window:setSettingsOpen', open) as Promise<void>,
   setOverlayOpen: (open: boolean) =>
     ipcRenderer.invoke('window:setOverlayOpen', open) as Promise<void>,
+  getClickThrough: () =>
+    ipcRenderer.invoke('window:getClickThrough') as Promise<ClickThroughState>,
+  setClickThrough: (enabled: boolean) =>
+    ipcRenderer.invoke('window:setClickThrough', enabled) as Promise<ClickThroughState>,
+  onClickThroughChanged: (callback: (state: ClickThroughState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: ClickThroughState) => {
+      callback(state);
+    };
+    ipcRenderer.on('window:clickThroughChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('window:clickThroughChanged', listener);
+    };
+  },
+  checkForUpdates: () =>
+    ipcRenderer.invoke('app:checkForUpdates') as Promise<UpdateInfo>,
   minimizeWindow: () => ipcRenderer.invoke('window:minimize') as Promise<void>,
   closeWindow: () => ipcRenderer.invoke('window:close') as Promise<void>,
   getAuthStatus: () => ipcRenderer.invoke('auth:status') as Promise<AuthStatus>,

@@ -20,5 +20,5 @@ export const WINDOW_SIZES = {
   overlay: { width: 364, height: 350 },
   cover: { width: 256, height: 292 },
   mini: { width: 336, height: 66 },
-  settings: { width: 364, height: 458 },
+  settings: { width: 364, height: 516 },
 } as const;

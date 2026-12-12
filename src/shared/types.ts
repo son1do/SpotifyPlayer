@@ -23,6 +23,20 @@ export interface AuthStatus {
   redirectUri: string;
 }
 
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  checkedAt: number;
+  error?: string;
+}
+
+export interface ClickThroughState {
+  enabled: boolean;
+  shortcut: string;
+}
+
 export interface SpotifyTrack {
   id: string;
   name: string;
@@ -78,6 +92,10 @@ export interface ElectronAPI {
   setShowLyrics: (show: boolean) => Promise<boolean>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   setOverlayOpen: (open: boolean) => Promise<void>;
+  getClickThrough: () => Promise<ClickThroughState>;
+  setClickThrough: (enabled: boolean) => Promise<ClickThroughState>;
+  onClickThroughChanged: (callback: (state: ClickThroughState) => void) => () => void;
+  checkForUpdates: () => Promise<UpdateInfo>;
   minimizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;
   getAuthStatus: () => Promise<AuthStatus>;

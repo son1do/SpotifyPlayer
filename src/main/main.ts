@@ -1,7 +1,15 @@
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, screen, shell } from 'electron';
 import path from 'node:path';
 import { SPOTIFY_REDIRECT_URI, WINDOW_SIZES } from '../shared/constants';
-import type { AppSettings, AuthStatus, ThemeMode, UiScale, ViewMode } from '../shared/types';
+import type {
+  AppSettings,
+  AuthStatus,
+  ClickThroughState,
+  ThemeMode,
+  UiScale,
+  UpdateInfo,
+  ViewMode,
+} from '../shared/types';
 import {
   getValidAccessToken,
   isAuthenticated,
@@ -11,6 +19,10 @@ import {
 import { loadSettings, saveSettings } from './store';
 
 const isDev = process.argv.includes('--dev');
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/son1do/SpotifyPlayer/releases/latest';
+const GITHUB_RELEASES_PAGE = 'https://github.com/son1do/SpotifyPlayer/releases';
+const CLICK_THROUGH_SHORTCUT = 'CommandOrControl+Shift+L';
+const CLICK_THROUGH_SHORTCUT_LABEL = 'Ctrl+Shift+L';
 
 let mainWindow: BrowserWindow | null = null;
 let settings: AppSettings = {
@@ -23,7 +35,102 @@ let settings: AppSettings = {
 };
 let isSettingsOpen = false;
 let isOverlayOpen = false;
+let isClickThrough = false;
 let moveSaveTimer: NodeJS.Timeout | null = null;
+
+function compareSemver(a: string, b: string): number {
+  const parse = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+async function fetchLatestReleaseInfo(): Promise<UpdateInfo> {
+  const currentVersion = app.getVersion();
+  const checkedAt = Date.now();
+  try {
+    const response = await fetch(GITHUB_RELEASES_API, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': `SpotifyMiniPlayer/${currentVersion}`,
+      },
+    });
+
+    if (response.status === 404) {
+      return {
+        currentVersion,
+        latestVersion: null,
+        hasUpdate: false,
+        releaseUrl: GITHUB_RELEASES_PAGE,
+        checkedAt,
+      };
+    }
+
+    if (!response.ok) {
+      return {
+        currentVersion,
+        latestVersion: null,
+        hasUpdate: false,
+        releaseUrl: GITHUB_RELEASES_PAGE,
+        checkedAt,
+        error: `確認に失敗しました (HTTP ${response.status})`,
+      };
+    }
+
+    const data = (await response.json()) as { tag_name?: string; html_url?: string };
+    const latestTag = data.tag_name?.trim() || null;
+    const latestVersion = latestTag ? latestTag.replace(/^v/i, '') : null;
+    const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
+
+    return {
+      currentVersion,
+      latestVersion,
+      hasUpdate,
+      releaseUrl: data.html_url || GITHUB_RELEASES_PAGE,
+      checkedAt,
+    };
+  } catch {
+    return {
+      currentVersion,
+      latestVersion: null,
+      hasUpdate: false,
+      releaseUrl: GITHUB_RELEASES_PAGE,
+      checkedAt,
+      error: 'ネットワークに接続できませんでした',
+    };
+  }
+}
+
+function getClickThroughState(): ClickThroughState {
+  return {
+    enabled: isClickThrough,
+    shortcut: CLICK_THROUGH_SHORTCUT_LABEL,
+  };
+}
+
+function applyClickThrough(enabled: boolean): ClickThroughState {
+  isClickThrough = Boolean(enabled);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setIgnoreMouseEvents(isClickThrough, { forward: true });
+    if (isClickThrough && !settings.alwaysOnTop) {
+      mainWindow.setAlwaysOnTop(true, 'floating');
+    } else if (!isClickThrough) {
+      mainWindow.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
+    }
+    mainWindow.webContents.send('window:clickThroughChanged', getClickThroughState());
+  }
+  return getClickThroughState();
+}
 
 function getTargetWindowSize(): { width: number; height: number } {
   const base = isSettingsOpen
@@ -214,6 +321,14 @@ function registerIpcHandlers(): void {
     applyWindowSize();
   });
 
+  ipcMain.handle('window:getClickThrough', () => getClickThroughState());
+
+  ipcMain.handle('window:setClickThrough', (_event, enabled: boolean) => {
+    return applyClickThrough(enabled);
+  });
+
+  ipcMain.handle('app:checkForUpdates', () => fetchLatestReleaseInfo());
+
   ipcMain.handle('window:minimize', () => {
     mainWindow?.minimize();
   });
@@ -260,11 +375,19 @@ if (!gotSingleInstanceLock) {
     registerIpcHandlers();
     createWindow();
 
+    globalShortcut.register(CLICK_THROUGH_SHORTCUT, () => {
+      applyClickThrough(!isClickThrough);
+    });
+
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
         createWindow();
       }
     });
+  });
+
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
   });
 
   app.on('window-all-closed', () => {

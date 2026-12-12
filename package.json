@@ -14,6 +14,8 @@
     "dist:win": "npm run build && electron-builder --win portable --publish never",
     "dist:win:installer": "npm run build && electron-builder --win nsis --publish never",
     "dist:win:all": "npm run build && electron-builder --win portable nsis --publish never",
+    "evs:signup": "python -m castlabs_evs.account signup",
+    "evs:sign:dev": "python -m castlabs_evs.vmp sign-pkg node_modules/electron/dist",
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit"
   },
@@ -45,6 +47,7 @@
     "electronDownload": {
       "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
     },
+    "afterSign": "./build/evs-sign.js",
     "files": [
       "dist/**/*",
       "build/icon.png",

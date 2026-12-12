@@ -5,21 +5,29 @@ import type {
   AuthStatus,
   SpotifyDevice,
   SpotifyPlaybackState,
+  SpotifyPlaylist,
+  SpotifyQueueData,
+  SpotifyTrack,
   ThemeMode,
   ViewMode,
 } from '../shared/types';
 import {
   fetchSyncedLyrics,
-  getCurrentLyricLine,
+  getCurrentLyricIndex,
   type LyricLine,
 } from './api/lyricsClient';
 import {
   checkTrackSaved,
   getAvailableDevices,
+  getPlaybackQueue,
   getPlaybackState,
+  getRecentlyPlayed,
+  getUserPlaylists,
   nextTrack,
   pausePlayback,
+  playContextUri,
   playPlayback,
+  playTrackUri,
   previousTrack,
   removeSavedTrack,
   saveTrack,
@@ -66,6 +74,14 @@ export function App() {
   const [devices, setDevices] = useState<SpotifyDevice[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);
 
+  const [queueData, setQueueData] = useState<SpotifyQueueData | null>(null);
+  const [queueLoading, setQueueLoading] = useState(false);
+
+  const [playlists, setPlaylists] = useState<SpotifyPlaylist[]>([]);
+  const [recentTracks, setRecentTracks] = useState<SpotifyTrack[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryScopeError, setLibraryScopeError] = useState(false);
+
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [lyricsLoading, setLyricsLoading] = useState(false);
 
@@ -79,6 +95,10 @@ export function App() {
   const openSettingsPanel = useCallback((open: boolean) => {
     setSettingsOpen(open);
     void window.electronAPI.setSettingsOpen(open);
+  }, []);
+
+  const handleOverlayChange = useCallback((open: boolean) => {
+    void window.electronAPI.setOverlayOpen(open);
   }, []);
 
   useEffect(() => {
@@ -189,11 +209,11 @@ export function App() {
     };
   }, [albumArtUrl]);
 
-  // Synced lyrics via LRCLIB
+  // Synced lyrics via LRCLIB (only needed in normal mode when showLyrics is enabled)
   const currentTrack = playback?.track ?? null;
   const currentTrackId = currentTrack?.id ?? null;
   useEffect(() => {
-    if (!settings.showLyrics || !currentTrack) {
+    if (!settings.showLyrics || settings.viewMode === 'mini' || !currentTrack) {
       setLyrics([]);
       setLyricsLoading(false);
       return;
@@ -211,12 +231,15 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [currentTrackId, settings.showLyrics]);
+  }, [currentTrackId, settings.showLyrics, settings.viewMode]);
 
-  const currentLyric = useMemo(
-    () => (settings.showLyrics ? getCurrentLyricLine(lyrics, displayProgressMs) : null),
+  const activeLyricIndex = useMemo(
+    () => (settings.showLyrics ? getCurrentLyricIndex(lyrics, displayProgressMs) : -1),
     [settings.showLyrics, lyrics, displayProgressMs]
   );
+
+  const currentLyric =
+    activeLyricIndex >= 0 ? (lyrics[activeLyricIndex]?.text ?? null) : null;
 
   const runPlaybackAction = useCallback(
     async (action: () => Promise<void>) => {
@@ -294,6 +317,55 @@ export function App() {
       await runPlaybackAction(() => transferPlayback(deviceId, playback?.isPlaying ?? true));
     },
     [playback?.isPlaying, runPlaybackAction]
+  );
+
+  const handleRefreshQueue = useCallback(async () => {
+    setQueueLoading(true);
+    try {
+      const data = await getPlaybackQueue();
+      setQueueData(data);
+    } catch (err) {
+      if (err instanceof SpotifyApiError) {
+        setStatusMessage(err.message);
+      }
+    } finally {
+      setQueueLoading(false);
+    }
+  }, []);
+
+  const handleRefreshLibrary = useCallback(async () => {
+    setLibraryLoading(true);
+    setLibraryScopeError(false);
+    try {
+      const [pl, recent] = await Promise.all([
+        getUserPlaylists(),
+        getRecentlyPlayed(),
+      ]);
+      setPlaylists(pl);
+      setRecentTracks(recent);
+    } catch (err) {
+      if (err instanceof SpotifyApiError && err.status === 403) {
+        setLibraryScopeError(true);
+      } else if (err instanceof SpotifyApiError) {
+        setStatusMessage(err.message);
+      }
+    } finally {
+      setLibraryLoading(false);
+    }
+  }, []);
+
+  const handlePlayTrackUri = useCallback(
+    async (uri: string) => {
+      await runPlaybackAction(() => playTrackUri(uri));
+    },
+    [runPlaybackAction]
+  );
+
+  const handlePlayContextUri = useCallback(
+    async (uri: string) => {
+      await runPlaybackAction(() => playContextUri(uri));
+    },
+    [runPlaybackAction]
   );
 
   const handleSeekStart = useCallback(() => {
@@ -406,6 +478,7 @@ export function App() {
       try {
         const status = await window.electronAPI.login();
         setAuthStatus(status);
+        setLibraryScopeError(false);
         if (status.authenticated) {
           openSettingsPanel(false);
         }
@@ -428,6 +501,10 @@ export function App() {
       setIsLiked(false);
       setDisplayProgressMs(0);
       setLyrics([]);
+      setQueueData(null);
+      setPlaylists([]);
+      setRecentTracks([]);
+      setLibraryScopeError(false);
     } finally {
       setAuthBusy(false);
     }
@@ -484,8 +561,6 @@ export function App() {
             isLiked={isLiked}
             likeBusy={likeBusy}
             alwaysOnTop={settings.alwaysOnTop}
-            showLyrics={settings.showLyrics}
-            currentLyric={currentLyric}
             onTogglePlay={handleTogglePlay}
             onPrevious={handlePrevious}
             onNext={handleNext}
@@ -504,14 +579,27 @@ export function App() {
             likeBusy={likeBusy}
             alwaysOnTop={settings.alwaysOnTop}
             showLyrics={settings.showLyrics}
+            lyrics={lyrics}
+            activeLyricIndex={activeLyricIndex}
             currentLyric={currentLyric}
             lyricsLoading={lyricsLoading}
             volumePercent={volumePercent}
             statusMessage={statusMessage}
             devices={devices}
             devicesLoading={devicesLoading}
+            queueData={queueData}
+            queueLoading={queueLoading}
+            playlists={playlists}
+            recentTracks={recentTracks}
+            libraryLoading={libraryLoading}
+            libraryScopeError={libraryScopeError}
+            onOverlayChange={handleOverlayChange}
             onRefreshDevices={handleRefreshDevices}
             onSelectDevice={handleSelectDevice}
+            onRefreshQueue={handleRefreshQueue}
+            onRefreshLibrary={handleRefreshLibrary}
+            onPlayTrackUri={handlePlayTrackUri}
+            onPlayContextUri={handlePlayContextUri}
             onTogglePlay={handleTogglePlay}
             onPrevious={handlePrevious}
             onNext={handleNext}

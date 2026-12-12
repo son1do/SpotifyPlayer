@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Captions,
   Check,
   ChevronDown,
   Heart,
   Laptop,
+  Library,
+  ListMusic,
   Minimize2,
   Minus,
   Music2,
@@ -26,8 +28,18 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { SpotifyDevice, SpotifyPlaybackState } from '../../shared/types';
+import type {
+  SpotifyDevice,
+  SpotifyPlaybackState,
+  SpotifyPlaylist,
+  SpotifyQueueData,
+  SpotifyTrack,
+} from '../../shared/types';
+import type { LyricLine } from '../api/lyricsClient';
 import { MarqueeText } from './MarqueeText';
+
+type OverlayPanel = 'none' | 'devices' | 'lyrics' | 'queue' | 'library';
+type LibraryTab = 'playlists' | 'recent';
 
 interface FullPlayerProps {
   playback: SpotifyPlaybackState | null;
@@ -36,14 +48,27 @@ interface FullPlayerProps {
   likeBusy: boolean;
   alwaysOnTop: boolean;
   showLyrics: boolean;
+  lyrics: LyricLine[];
+  activeLyricIndex: number;
   currentLyric: string | null;
   lyricsLoading: boolean;
   volumePercent: number;
   statusMessage: string | null;
   devices: SpotifyDevice[];
   devicesLoading: boolean;
+  queueData: SpotifyQueueData | null;
+  queueLoading: boolean;
+  playlists: SpotifyPlaylist[];
+  recentTracks: SpotifyTrack[];
+  libraryLoading: boolean;
+  libraryScopeError: boolean;
+  onOverlayChange: (open: boolean) => void;
   onRefreshDevices: () => Promise<void>;
   onSelectDevice: (deviceId: string) => Promise<void>;
+  onRefreshQueue: () => Promise<void>;
+  onRefreshLibrary: () => Promise<void>;
+  onPlayTrackUri: (uri: string) => Promise<void>;
+  onPlayContextUri: (uri: string) => Promise<void>;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -87,14 +112,27 @@ export function FullPlayer({
   likeBusy,
   alwaysOnTop,
   showLyrics,
+  lyrics,
+  activeLyricIndex,
   currentLyric,
   lyricsLoading,
   volumePercent,
   statusMessage,
   devices,
   devicesLoading,
+  queueData,
+  queueLoading,
+  playlists,
+  recentTracks,
+  libraryLoading,
+  libraryScopeError,
+  onOverlayChange,
   onRefreshDevices,
   onSelectDevice,
+  onRefreshQueue,
+  onRefreshLibrary,
+  onPlayTrackUri,
+  onPlayContextUri,
   onTogglePlay,
   onPrevious,
   onNext,
@@ -114,7 +152,29 @@ export function FullPlayer({
   onMinimize,
   onClose,
 }: FullPlayerProps) {
-  const [devicesOpen, setDevicesOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<OverlayPanel>('none');
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>('playlists');
+  const activeLyricRef = useRef<HTMLButtonElement | null>(null);
+
+  const setPanel = (next: OverlayPanel) => {
+    setActivePanel(next);
+    onOverlayChange(next !== 'none');
+  };
+
+  useEffect(() => {
+    return () => {
+      onOverlayChange(false);
+    };
+  }, [onOverlayChange]);
+
+  useEffect(() => {
+    if (activePanel === 'lyrics' && activeLyricRef.current) {
+      activeLyricRef.current.scrollIntoView({
+        block: 'center',
+        behavior: 'smooth',
+      });
+    }
+  }, [activePanel, activeLyricIndex]);
 
   const track = playback?.track ?? null;
   const durationMs = track?.durationMs ?? 0;
@@ -126,23 +186,51 @@ export function FullPlayer({
     volumePercent === 0 ? VolumeX : volumePercent < 50 ? Volume1 : Volume2;
 
   const handleToggleDevices = () => {
-    const next = !devicesOpen;
-    setDevicesOpen(next);
-    if (next) {
-      void onRefreshDevices();
+    if (activePanel === 'devices') {
+      setPanel('none');
+      return;
     }
+    setPanel('devices');
+    void onRefreshDevices();
+  };
+
+  const handleToggleQueue = () => {
+    if (activePanel === 'queue') {
+      setPanel('none');
+      return;
+    }
+    setPanel('queue');
+    void onRefreshQueue();
+  };
+
+  const handleToggleLibrary = () => {
+    if (activePanel === 'library') {
+      setPanel('none');
+      return;
+    }
+    setPanel('library');
+    void onRefreshLibrary();
+  };
+
+  const handleOpenLyricsModal = () => {
+    if (!track) return;
+    setPanel(activePanel === 'lyrics' ? 'none' : 'lyrics');
   };
 
   const handleChooseDevice = async (deviceId: string) => {
     await onSelectDevice(deviceId);
-    setDevicesOpen(false);
+    setPanel('none');
+  };
+
+  const handleJumpToLyric = (timeMs: number) => {
+    onSeekCommit(timeMs);
   };
 
   return (
     <div
       className="full-player"
       onWheel={(e) => {
-        if (!devicesOpen) {
+        if (activePanel === 'none') {
           onVolumeWheel(e.deltaY);
         }
       }}
@@ -150,11 +238,19 @@ export function FullPlayer({
       <div className="top-bar drag-region">
         <button
           type="button"
-          className={`device-pill no-drag ${devicesOpen ? 'is-open' : ''}`}
+          className={`device-pill no-drag ${activePanel === 'devices' ? 'is-open' : ''}`}
           onClick={handleToggleDevices}
           title="再生デバイスを切り替え"
         >
-          <span className={`status-dot ${playback?.isPlaying ? 'active' : ''}`} />
+          {playback?.isPlaying ? (
+            <span className="eq-bars is-playing" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          ) : (
+            <span className="status-dot" />
+          )}
           <span className="device-name">
             {playback?.deviceName || 'Spotify 未再生'}
           </span>
@@ -162,6 +258,24 @@ export function FullPlayer({
         </button>
 
         <div className="window-actions no-drag">
+          <button
+            type="button"
+            className={`icon-btn ${activePanel === 'library' ? 'is-active' : ''}`}
+            onClick={handleToggleLibrary}
+            title="クイック再生（プレイリスト・最近の曲）"
+            aria-label="クイック再生を開く"
+          >
+            <Library size={13} />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn ${activePanel === 'queue' ? 'is-active' : ''}`}
+            onClick={handleToggleQueue}
+            title="再生キュー"
+            aria-label="再生キューを開く"
+          >
+            <ListMusic size={13} />
+          </button>
           <button
             type="button"
             className={`icon-btn ${showLyrics ? 'is-active' : ''}`}
@@ -183,7 +297,10 @@ export function FullPlayer({
           <button
             type="button"
             className="icon-btn"
-            onClick={onSwitchToMini}
+            onClick={() => {
+              setPanel('none');
+              onSwitchToMini();
+            }}
             title="ミニモードに切り替え"
             aria-label="ミニモードに切り替え"
           >
@@ -192,7 +309,10 @@ export function FullPlayer({
           <button
             type="button"
             className="icon-btn"
-            onClick={onOpenSettings}
+            onClick={() => {
+              setPanel('none');
+              onOpenSettings();
+            }}
             title="設定"
             aria-label="設定を開く"
           >
@@ -223,9 +343,10 @@ export function FullPlayer({
         <div className="artwork-box">
           {track?.albumArtUrl ? (
             <img
+              key={track.id}
               src={track.albumArtUrl}
               alt={track.albumName}
-              className="artwork-img"
+              className="artwork-img artwork-fade"
               draggable={false}
             />
           ) : (
@@ -235,14 +356,14 @@ export function FullPlayer({
           )}
         </div>
 
-        <div className="track-meta">
+        <div className="track-meta" key={track?.id || 'empty'}>
           <MarqueeText
             text={track ? track.name : '再生中の曲はありません'}
-            className="track-title"
+            className="track-title track-fade"
           />
           <MarqueeText
             text={track ? track.artists : 'Spotifyアプリで再生を開始してください'}
-            className="track-artist"
+            className="track-artist track-fade"
           />
           {statusMessage && <div className="status-banner">{statusMessage}</div>}
         </div>
@@ -374,70 +495,314 @@ export function FullPlayer({
       </div>
 
       {showLyrics && (
-        <div className="lyrics-bar drag-region">
-          <MarqueeText
-            text={
-              !track
-                ? '♪ 再生すると同期歌詞を表示します'
-                : lyricsLoading
-                  ? '♪ 歌詞を検索中...'
-                  : currentLyric || '♪ 同期歌詞なし'
-            }
-            className={`lyrics-text ${currentLyric ? 'has-lyric' : ''}`}
-          />
-        </div>
+        <button
+          type="button"
+          className={`lyrics-bar no-drag ${track ? 'is-clickable' : ''}`}
+          onClick={handleOpenLyricsModal}
+          disabled={!track}
+          title={track ? 'クリックして同期歌詞一覧を開く' : undefined}
+        >
+          <div key={currentLyric || 'none'} className="lyric-fade">
+            <MarqueeText
+              text={
+                !track
+                  ? '♪ 再生すると同期歌詞を表示します'
+                  : lyricsLoading
+                    ? '♪ 歌詞を検索中...'
+                    : currentLyric || '♪ 同期歌詞なし'
+              }
+              className={`lyrics-text ${currentLyric ? 'has-lyric' : ''}`}
+            />
+          </div>
+        </button>
       )}
 
-      {devicesOpen && (
-        <div className="device-overlay no-drag" onClick={() => setDevicesOpen(false)}>
-          <div className="device-popover" onClick={(e) => e.stopPropagation()}>
-            <div className="device-popover-header">
-              <span>再生デバイス</span>
-              <div className="device-popover-actions">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => void onRefreshDevices()}
-                  disabled={devicesLoading}
-                  title="デバイス一覧を更新"
-                  aria-label="デバイス一覧を更新"
-                >
-                  <RefreshCw size={12} className={devicesLoading ? 'spin' : ''} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setDevicesOpen(false)}
-                  title="閉じる"
-                  aria-label="デバイス一覧を閉じる"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            </div>
-
-            <div className="device-list">
-              {devicesLoading && devices.length === 0 ? (
-                <div className="device-empty">デバイスを取得中...</div>
-              ) : devices.length === 0 ? (
-                <div className="device-empty">
-                  利用可能なデバイスがありません。Spotify アプリを起動してください。
+      {activePanel !== 'none' && (
+        <div className="panel-overlay no-drag" onClick={() => setPanel('none')}>
+          <div className="panel-sheet" onClick={(e) => e.stopPropagation()}>
+            {activePanel === 'devices' && (
+              <>
+                <div className="panel-header">
+                  <span>再生デバイス</span>
+                  <div className="panel-header-actions">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => void onRefreshDevices()}
+                      disabled={devicesLoading}
+                      title="更新"
+                    >
+                      <RefreshCw size={12} className={devicesLoading ? 'spin' : ''} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setPanel('none')}
+                      title="閉じる"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
                 </div>
-              ) : (
-                devices.map((device) => (
+                <div className="panel-scroll">
+                  {devicesLoading && devices.length === 0 ? (
+                    <div className="panel-empty">デバイスを取得中...</div>
+                  ) : devices.length === 0 ? (
+                    <div className="panel-empty">
+                      利用可能なデバイスがありません。Spotify アプリを起動してください。
+                    </div>
+                  ) : (
+                    devices.map((device) => (
+                      <button
+                        key={device.id}
+                        type="button"
+                        className={`device-item ${device.isActive ? 'is-active' : ''}`}
+                        onClick={() => void handleChooseDevice(device.id)}
+                      >
+                        <DeviceTypeIcon type={device.type} />
+                        <span className="device-item-name">{device.name}</span>
+                        {device.isActive && <Check size={13} className="device-check" />}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+
+            {activePanel === 'lyrics' && (
+              <>
+                <div className="panel-header">
+                  <span>同期歌詞（クリックでシーク）</span>
                   <button
-                    key={device.id}
                     type="button"
-                    className={`device-item ${device.isActive ? 'is-active' : ''}`}
-                    onClick={() => void handleChooseDevice(device.id)}
+                    className="icon-btn"
+                    onClick={() => setPanel('none')}
+                    title="閉じる"
                   >
-                    <DeviceTypeIcon type={device.type} />
-                    <span className="device-item-name">{device.name}</span>
-                    {device.isActive && <Check size={13} className="device-check" />}
+                    <X size={12} />
                   </button>
-                ))
-              )}
-            </div>
+                </div>
+                <div className="panel-scroll lyrics-scroll">
+                  {lyricsLoading ? (
+                    <div className="panel-empty">歌詞を読み込み中...</div>
+                  ) : lyrics.length === 0 ? (
+                    <div className="panel-empty">この曲の同期歌詞は見つかりませんでした。</div>
+                  ) : (
+                    lyrics.map((line, index) => {
+                      const isActive = index === activeLyricIndex;
+                      return (
+                        <button
+                          key={`${line.timeMs}-${index}`}
+                          ref={isActive ? activeLyricRef : null}
+                          type="button"
+                          className={`lyric-line-btn ${isActive ? 'is-active' : ''}`}
+                          onClick={() => handleJumpToLyric(line.timeMs)}
+                        >
+                          <span className="lyric-time">{formatTime(line.timeMs)}</span>
+                          <span className="lyric-line-text">{line.text}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+
+            {activePanel === 'queue' && (
+              <>
+                <div className="panel-header">
+                  <span>再生キュー</span>
+                  <div className="panel-header-actions">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => void onRefreshQueue()}
+                      disabled={queueLoading}
+                      title="更新"
+                    >
+                      <RefreshCw size={12} className={queueLoading ? 'spin' : ''} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setPanel('none')}
+                      title="閉じる"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                </div>
+                <div className="panel-scroll">
+                  {queueLoading && !queueData ? (
+                    <div className="panel-empty">キューを読み込み中...</div>
+                  ) : !queueData || (queueData.queue.length === 0 && !queueData.currentlyPlaying) ? (
+                    <div className="panel-empty">再生キューがありません。</div>
+                  ) : (
+                    <>
+                      {queueData.currentlyPlaying && (
+                        <>
+                          <div className="panel-section-label">再生中</div>
+                          <div className="media-row is-current">
+                            <div className="media-thumb">
+                              {queueData.currentlyPlaying.albumArtUrl ? (
+                                <img src={queueData.currentlyPlaying.albumArtUrl} alt="" />
+                              ) : (
+                                <Music2 size={14} />
+                              )}
+                            </div>
+                            <div className="media-info">
+                              <div className="media-title">{queueData.currentlyPlaying.name}</div>
+                              <div className="media-sub">{queueData.currentlyPlaying.artists}</div>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                      {queueData.queue.length > 0 && (
+                        <>
+                          <div className="panel-section-label">次に再生</div>
+                          {queueData.queue.map((item, idx) => (
+                            <button
+                              key={`${item.id}-${idx}`}
+                              type="button"
+                              className="media-row is-clickable"
+                              onClick={() => {
+                                void onPlayTrackUri(item.uri);
+                                setPanel('none');
+                              }}
+                            >
+                              <div className="media-thumb">
+                                {item.albumArtUrl ? (
+                                  <img src={item.albumArtUrl} alt="" />
+                                ) : (
+                                  <Music2 size={14} />
+                                )}
+                              </div>
+                              <div className="media-info">
+                                <div className="media-title">{item.name}</div>
+                                <div className="media-sub">{item.artists}</div>
+                              </div>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+
+            {activePanel === 'library' && (
+              <>
+                <div className="panel-header">
+                  <div className="panel-tabs">
+                    <button
+                      type="button"
+                      className={`panel-tab ${libraryTab === 'playlists' ? 'is-active' : ''}`}
+                      onClick={() => setLibraryTab('playlists')}
+                    >
+                      プレイリスト
+                    </button>
+                    <button
+                      type="button"
+                      className={`panel-tab ${libraryTab === 'recent' ? 'is-active' : ''}`}
+                      onClick={() => setLibraryTab('recent')}
+                    >
+                      最近の曲
+                    </button>
+                  </div>
+                  <div className="panel-header-actions">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => void onRefreshLibrary()}
+                      disabled={libraryLoading}
+                      title="更新"
+                    >
+                      <RefreshCw size={12} className={libraryLoading ? 'spin' : ''} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setPanel('none')}
+                      title="閉じる"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                </div>
+                <div className="panel-scroll">
+                  {libraryScopeError ? (
+                    <div className="panel-empty">
+                      <p>プレイリスト・履歴の取得には新しい権限が必要です。設定から一度ログアウトして再ログインしてください。</p>
+                      <button
+                        type="button"
+                        className="relogin-hint-btn"
+                        onClick={() => {
+                          setPanel('none');
+                          onOpenSettings();
+                        }}
+                      >
+                        設定を開く
+                      </button>
+                    </div>
+                  ) : libraryLoading && playlists.length === 0 && recentTracks.length === 0 ? (
+                    <div className="panel-empty">読み込み中...</div>
+                  ) : libraryTab === 'playlists' ? (
+                    playlists.length === 0 ? (
+                      <div className="panel-empty">プレイリストがありません。</div>
+                    ) : (
+                      playlists.map((pl) => (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          className="media-row is-clickable"
+                          onClick={() => {
+                            void onPlayContextUri(pl.uri);
+                            setPanel('none');
+                          }}
+                        >
+                          <div className="media-thumb">
+                            {pl.imageUrl ? <img src={pl.imageUrl} alt="" /> : <Music2 size={14} />}
+                          </div>
+                          <div className="media-info">
+                            <div className="media-title">{pl.name}</div>
+                            <div className="media-sub">
+                              {pl.trackCount}曲{pl.ownerName ? `・${pl.ownerName}` : ''}
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                    )
+                  ) : recentTracks.length === 0 ? (
+                    <div className="panel-empty">最近再生した曲がありません。</div>
+                  ) : (
+                    recentTracks.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="media-row is-clickable"
+                        onClick={() => {
+                          void onPlayTrackUri(item.uri);
+                          setPanel('none');
+                        }}
+                      >
+                        <div className="media-thumb">
+                          {item.albumArtUrl ? (
+                            <img src={item.albumArtUrl} alt="" />
+                          ) : (
+                            <Music2 size={14} />
+                          )}
+                        </div>
+                        <div className="media-info">
+                          <div className="media-title">{item.name}</div>
+                          <div className="media-sub">{item.artists}</div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

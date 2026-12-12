@@ -19,8 +19,6 @@ interface MiniPlayerProps {
   isLiked: boolean;
   likeBusy: boolean;
   alwaysOnTop: boolean;
-  showLyrics: boolean;
-  currentLyric: string | null;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -38,8 +36,6 @@ export function MiniPlayer({
   isLiked,
   likeBusy,
   alwaysOnTop,
-  showLyrics,
-  currentLyric,
   onTogglePlay,
   onPrevious,
   onNext,
@@ -61,13 +57,6 @@ export function MiniPlayer({
     onSeekCommit(Math.round(durationMs * ratio));
   };
 
-  const subtitleText =
-    showLyrics && currentLyric
-      ? `♪ ${currentLyric}`
-      : track
-        ? track.artists
-        : 'Spotify を再生';
-
   return (
     <div
       className="mini-player"
@@ -77,9 +66,10 @@ export function MiniPlayer({
         <div className="mini-artwork">
           {track?.albumArtUrl ? (
             <img
+              key={track.id}
               src={track.albumArtUrl}
               alt={track.albumName}
-              className="artwork-img"
+              className="artwork-img artwork-fade"
               draggable={false}
             />
           ) : (
@@ -87,13 +77,22 @@ export function MiniPlayer({
               <Music2 size={18} />
             </div>
           )}
+          {playback?.isPlaying && (
+            <span className="mini-eq-badge" aria-hidden="true">
+              <span className="eq-bars is-playing">
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
+          )}
         </div>
 
         <div className="mini-meta">
           <MarqueeText text={track ? track.name : '未再生'} className="mini-title" />
           <MarqueeText
-            text={subtitleText}
-            className={`mini-artist ${showLyrics && currentLyric ? 'is-lyric' : ''}`}
+            text={track ? track.artists : 'Spotify を再生'}
+            className="mini-artist"
           />
         </div>
 

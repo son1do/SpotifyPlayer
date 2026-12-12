@@ -31,6 +31,7 @@ const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
   { value: 'dark', label: 'ダーク' },
   { value: 'light', label: 'ライト' },
   { value: 'amoled', label: 'AMOLED' },
+  { value: 'vibrant', label: 'Vibrant' },
 ];
 
 export function SettingsView({

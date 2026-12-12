@@ -1,5 +1,5 @@
 export type ViewMode = 'normal' | 'mini';
-export type ThemeMode = 'dark' | 'light' | 'amoled';
+export type ThemeMode = 'dark' | 'light' | 'amoled' | 'vibrant';
 
 export interface WindowPosition {
   x: number;

@@ -60,7 +60,7 @@ export function loadSettings(): AppSettings {
         alwaysOnTop: typeof parsed.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : DEFAULT_SETTINGS.alwaysOnTop,
         viewMode: parsed.viewMode === 'mini' ? 'mini' : 'normal',
         theme:
-          parsed.theme === 'light' || parsed.theme === 'amoled'
+          parsed.theme === 'light' || parsed.theme === 'amoled' || parsed.theme === 'vibrant'
             ? parsed.theme
             : DEFAULT_SETTINGS.theme,
         showLyrics:

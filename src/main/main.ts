@@ -160,7 +160,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle('settings:setTheme', (_event, theme: ThemeMode) => {
     settings = {
       ...settings,
-      theme: theme === 'light' || theme === 'amoled' ? theme : 'dark',
+      theme:
+        theme === 'light' || theme === 'amoled' || theme === 'vibrant' ? theme : 'dark',
     };
     saveSettings(settings);
     return settings.theme;

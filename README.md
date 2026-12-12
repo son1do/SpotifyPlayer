@@ -2,6 +2,24 @@
 
 Electron + React + TypeScript で構築した、Spotify 用の小型デスクトップ操作プレイヤーです。
 
+<p align="center">
+  <img src="docs/screenshots/normal-dark.png" alt="Spotify Mini Player - Normal Mode" width="680" />
+</p>
+
+<p align="center">
+  <a href="demo/spotify-mini-player-demo.webm">▶ デモ動画を見る（WebM / 23秒）</a>
+</p>
+
+## スクリーンショット
+
+| フォーカス同期歌詞ポップアップ（クリックでシーク） | Vibrant テーマ（ジャケット連動カラー） |
+| :---: | :---: |
+| <img src="docs/screenshots/lyrics-popup.png" alt="Synced Lyrics Popup" width="380" /> | <img src="docs/screenshots/vibrant-theme.png" alt="Vibrant Theme" width="380" /> |
+
+| フルブリード・カバーカードモード | Dynamic Island 風ミニバー（ホバー展開） |
+| :---: | :---: |
+| <img src="docs/screenshots/cover-mode.png" alt="Full-Bleed Cover Mode" width="380" /> | <img src="docs/screenshots/mini-island.png" alt="Dynamic Island Mini Bar" width="380" /> |
+
 ## 主な機能
 
 - **枠なしコンパクトウィンドウ**: 4隅角丸 UI、空き領域のドラッグで自由に移動、ウィンドウ位置を自動保存
@@ -12,7 +30,7 @@ Electron + React + TypeScript で構築した、Spotify 用の小型デスクト
 - **リッチビジュアル演出 & 4テーマ**: ジャケット連動の多色オーロラ背景、ガラス質感（インナーハイライト＋微細グレイン）、色付きアンビエントシャドウ、再生連動ジャケット伸縮＆回転バイナル盤、スプリングボタン演出。ダーク／ライト／AMOLED／Vibrant の4テーマに対応
 - **スムーズマーキー & フォーカス同期歌詞（LRCLIB）**: 長い曲名・アーティスト名を両端フェードマスク付きで自動横スクロール表示。通常モードの1行歌詞バーをクリックすると、現在行を強調し離れた行をぼかす Apple Music 風同期歌詞一覧を展開し、任意の行クリックでその位置へシーク可能（カバー/ミニモード中は歌詞非表示）
 - **専用アプリアイコン & 可変フォント**: 専用アイコンと `Plus Jakarta Sans` + `Noto Sans JP` 可変フォント（woff2 のみ）をローカルバンドル
-- **セキュアな認証（PKCE）**: Client Secret 不要の OAuth 2.0 PKCE 認証。トークンは Electron の `safeStorage` で暗号化保存し自動更新
+- **セキュアな認証（PKCE）**: Client Secret 不要の OAuth 2.0 PKCE 認証。Client ID 入力欄はデフォルトマスク表示。トークンは Electron の `safeStorage` で暗号化保存し自動更新
 
 ## 前提条件
 

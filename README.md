@@ -55,6 +55,14 @@ npm run dev
 npm run typecheck
 ```
 
+Windows ポータブル版 `.exe` のビルド：
+
+```powershell
+npm run dist:win
+```
+
+ビルドが完了すると `release/Spotify Mini Player-<version>-portable.exe` が生成され、インストール不要で単体実行できます。
+
 ## 環境変数（任意）
 
 Client ID はアプリ内の設定画面から直接入力・保存できます。事前に固定したい場合は `.env.example` を `.env` にコピーして設定することも可能です。

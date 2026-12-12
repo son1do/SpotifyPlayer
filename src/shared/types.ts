@@ -60,7 +60,7 @@ export interface SpotifyPlaylist {
   name: string;
   uri: string;
   imageUrl: string | null;
-  trackCount: number;
+  trackCount: number | null;
   ownerName: string;
 }
 

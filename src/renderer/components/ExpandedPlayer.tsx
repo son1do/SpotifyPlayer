@@ -830,7 +830,9 @@ export function ExpandedPlayer({
                       <div className="media-info">
                         <div className="media-title">{pl.name}</div>
                         <div className="media-sub">
-                          {pl.trackCount}曲{pl.ownerName ? `・${pl.ownerName}` : ''}
+                          {pl.trackCount !== null ? `${pl.trackCount}曲` : ''}
+                          {pl.trackCount !== null && pl.ownerName ? '・' : ''}
+                          {pl.ownerName}
                         </div>
                       </div>
                     </button>

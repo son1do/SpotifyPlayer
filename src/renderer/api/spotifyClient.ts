@@ -361,6 +361,7 @@ interface RawPlaylistsResponse {
     name?: string;
     uri?: string;
     images?: Array<{ url: string }>;
+    items?: { total?: number };
     tracks?: { total?: number };
     owner?: { display_name?: string };
   } | null>;
@@ -377,7 +378,12 @@ export async function getUserPlaylists(): Promise<SpotifyPlaylist[]> {
       name: item.name,
       uri: item.uri,
       imageUrl: item.images?.[0]?.url || null,
-      trackCount: item.tracks?.total ?? 0,
+      trackCount:
+        typeof item.items?.total === 'number'
+          ? item.items.total
+          : typeof item.tracks?.total === 'number'
+            ? item.tracks.total
+            : null,
       ownerName: item.owner?.display_name || '',
     }));
 }

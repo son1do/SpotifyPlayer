@@ -1,4 +1,4 @@
-export type ViewMode = 'normal' | 'cover' | 'mini';
+export type ViewMode = 'normal' | 'cover' | 'mini' | 'expanded';
 export type ThemeMode = 'dark' | 'light' | 'amoled' | 'vibrant';
 export type UiScale = 0.9 | 1 | 1.15;
 

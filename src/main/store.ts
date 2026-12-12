@@ -60,7 +60,11 @@ export function loadSettings(): AppSettings {
         clientId: parsed.clientId?.trim() || envClientId,
         alwaysOnTop: typeof parsed.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : DEFAULT_SETTINGS.alwaysOnTop,
         viewMode:
-          parsed.viewMode === 'mini' || parsed.viewMode === 'cover' ? parsed.viewMode : 'normal',
+          parsed.viewMode === 'mini' ||
+          parsed.viewMode === 'cover' ||
+          parsed.viewMode === 'expanded'
+            ? parsed.viewMode
+            : 'normal',
         theme:
           parsed.theme === 'light' || parsed.theme === 'amoled' || parsed.theme === 'vibrant'
             ? parsed.theme

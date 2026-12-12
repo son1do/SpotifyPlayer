@@ -273,7 +273,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle('window:setViewMode', (_event, mode: ViewMode) => {
     settings = {
       ...settings,
-      viewMode: mode === 'mini' || mode === 'cover' ? mode : 'normal',
+      viewMode:
+        mode === 'mini' || mode === 'cover' || mode === 'expanded' ? mode : 'normal',
     };
     isOverlayOpen = false;
     saveSettings(settings);

@@ -260,6 +260,86 @@ export async function playContextUri(contextUri: string): Promise<void> {
   });
 }
 
+export async function playContextTrack(contextUri: string, trackUri: string): Promise<void> {
+  await requestSpotify('/me/player/play', {
+    method: 'PUT',
+    body: JSON.stringify({
+      context_uri: contextUri,
+      offset: { uri: trackUri },
+    }),
+  });
+}
+
+export async function addToQueue(uri: string): Promise<void> {
+  await requestSpotify(`/me/player/queue?uri=${encodeURIComponent(uri)}`, {
+    method: 'POST',
+  });
+}
+
+interface RawSearchResponse {
+  tracks?: {
+    items?: RawTrackItem[];
+    next?: string | null;
+  };
+}
+
+export async function searchSpotifyTracks(
+  query: string,
+  offset = 0
+): Promise<{ tracks: SpotifyTrack[]; hasMore: boolean }> {
+  const trimmed = query.trim();
+  if (!trimmed) return { tracks: [], hasMore: false };
+  const params = new URLSearchParams({
+    q: trimmed,
+    type: 'track',
+    limit: '10',
+    offset: String(Math.max(0, offset)),
+  });
+  const data = await requestSpotify<RawSearchResponse>(`/search?${params.toString()}`, {}, false);
+  const tracks = (data?.tracks?.items || [])
+    .map((item) => mapRawTrack(item))
+    .filter((t): t is SpotifyTrack => Boolean(t));
+  return {
+    tracks,
+    hasMore: Boolean(data?.tracks?.next),
+  };
+}
+
+interface RawSavedTracksResponse {
+  items?: Array<{
+    track?: RawTrackItem | null;
+  }>;
+}
+
+export async function getSavedTracks(limit = 30): Promise<SpotifyTrack[]> {
+  const data = await requestSpotify<RawSavedTracksResponse>(
+    `/me/tracks?limit=${Math.min(50, Math.max(1, limit))}`,
+    {},
+    false
+  );
+  return (data?.items || [])
+    .map((entry) => mapRawTrack(entry.track))
+    .filter((t): t is SpotifyTrack => Boolean(t));
+}
+
+interface RawPlaylistItemsResponse {
+  items?: Array<{
+    item?: RawTrackItem | null;
+    track?: RawTrackItem | null;
+  }>;
+}
+
+export async function getPlaylistTracks(playlistId: string): Promise<SpotifyTrack[]> {
+  const data = await requestSpotify<RawPlaylistItemsResponse>(
+    `/playlists/${encodeURIComponent(playlistId)}/items?limit=50`,
+    {},
+    false
+  );
+  return (data?.items || [])
+    .map((entry) => mapRawTrack(entry.item || entry.track))
+    .filter((t): t is SpotifyTrack => Boolean(t));
+}
+
 interface RawQueueResponse {
   currently_playing?: RawTrackItem | null;
   queue?: RawTrackItem[];

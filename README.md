@@ -102,6 +102,21 @@ npm run dist:win:all
 - `Spotify Mini Player-<version>-portable.exe`（インストール不要の単体実行版）
 - `Spotify Mini Player-<version>-setup.exe`（スタートメニュー／デスクトップショートカット作成対応インストーラー）
 
+### 内蔵プレイヤー（単体再生）の Widevine VMP 署名（castLabs EVS）
+
+Spotify Web Playback SDK で単体再生を行う場合、Spotify の DRM ライセンスサーバーが本番 VMP 署名を要求するため、`castlabs-evs`（Python 3）による VMP 署名が必要です。
+
+1. `castlabs-evs` をインストールしてアカウントを作成（無料・初回のみ）：
+   ```powershell
+   python -m pip install --upgrade castlabs-evs
+   npm run evs:signup
+   ```
+2. 開発起動（`npm start` / `npm run dev`）用にローカル Electron バイナリへ署名：
+   ```powershell
+   npm run evs:sign:dev
+   ```
+3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterSign` フック）が自動的に VMP 署名を適用します。CI 等で環境変数から認証する場合は `EVS_ACCOUNT_NAME` と `EVS_PASSWD` を設定してください（署名をスキップしたい場合は `SKIP_EVS_SIGN=1`）。
+
 ### GitHub Releases 自動公開
 
 - **タグ指定リリース（`.github/workflows/release.yml`）**: `v*` 形式のタグを push すると Windows ランナー上で自動ビルドし、ポータブル版・インストーラー版の両 `.exe` を GitHub Releases に公開します。

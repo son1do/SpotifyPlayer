@@ -16,8 +16,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit"
   },
   "dependencies": {
-    "@fontsource/noto-sans-jp": "^5.3.2",
-    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@fontsource-variable/noto-sans-jp": "^5.3.2",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -42,9 +42,11 @@
     },
     "files": [
       "dist/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "portable",

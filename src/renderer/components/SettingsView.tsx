@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Eye,
+  EyeOff,
   ExternalLink,
   LogIn,
   LogOut,
@@ -61,6 +63,7 @@ export function SettingsView({
   onCloseApp,
 }: SettingsViewProps) {
   const [draftClientId, setDraftClientId] = useState(clientId);
+  const [showClientId, setShowClientId] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleCopyRedirect = async () => {
@@ -175,16 +178,28 @@ export function SettingsView({
               Dashboardを開く <ExternalLink size={11} />
             </button>
           </div>
-          <input
-            id="client-id-input"
-            type="text"
-            className="text-input"
-            value={draftClientId}
-            onChange={(e) => setDraftClientId(e.target.value)}
-            onBlur={() => void onSaveClientId(draftClientId.trim())}
-            placeholder="Spotify Developer の Client ID を貼り付け"
-            spellCheck={false}
-          />
+          <div className="copy-row">
+            <input
+              id="client-id-input"
+              type={showClientId ? 'text' : 'password'}
+              className="text-input"
+              value={draftClientId}
+              onChange={(e) => setDraftClientId(e.target.value)}
+              onBlur={() => void onSaveClientId(draftClientId.trim())}
+              placeholder="Spotify Developer の Client ID を貼り付け"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setShowClientId((prev) => !prev)}
+              title={showClientId ? 'Client ID を隠す' : 'Client ID を表示'}
+              aria-label={showClientId ? 'Client ID を隠す' : 'Client ID を表示'}
+            >
+              {showClientId ? <EyeOff size={13} /> : <Eye size={13} />}
+            </button>
+          </div>
         </div>
 
         <div className="field-group">

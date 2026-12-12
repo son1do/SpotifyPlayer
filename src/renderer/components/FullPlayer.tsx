@@ -8,6 +8,7 @@ import {
   Laptop,
   Library,
   ListMusic,
+  Lock,
   Minimize2,
   Minus,
   Music2,
@@ -49,6 +50,9 @@ interface FullPlayerProps {
   isLiked: boolean;
   likeBusy: boolean;
   alwaysOnTop: boolean;
+  clickThroughEnabled: boolean;
+  clickThroughShortcut: string;
+  hasUpdate: boolean;
   showLyrics: boolean;
   lyrics: LyricLine[];
   activeLyricIndex: number;
@@ -84,6 +88,7 @@ interface FullPlayerProps {
   onToggleMute: () => void;
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
+  onToggleClickThrough: () => void;
   onToggleShowLyrics: () => void;
   onSwitchToCover: () => void;
   onSwitchToMini: () => void;
@@ -114,6 +119,9 @@ export function FullPlayer({
   isLiked,
   likeBusy,
   alwaysOnTop,
+  clickThroughEnabled,
+  clickThroughShortcut,
+  hasUpdate,
   showLyrics,
   lyrics,
   activeLyricIndex,
@@ -149,6 +157,7 @@ export function FullPlayer({
   onToggleMute,
   onToggleLike,
   onToggleAlwaysOnTop,
+  onToggleClickThrough,
   onToggleShowLyrics,
   onSwitchToCover,
   onSwitchToMini,
@@ -308,6 +317,18 @@ export function FullPlayer({
           </button>
           <button
             type="button"
+            className={`icon-btn ${clickThroughEnabled ? 'is-active' : ''}`}
+            onClick={() => {
+              setPanel('none');
+              onToggleClickThrough();
+            }}
+            title={`クリック透過ロック (${clickThroughShortcut} で切替)`}
+            aria-label="クリック透過ロックを切り替え"
+          >
+            <Lock size={12} />
+          </button>
+          <button
+            type="button"
             className={`icon-btn ${alwaysOnTop ? 'is-active' : ''}`}
             onClick={onToggleAlwaysOnTop}
             title={alwaysOnTop ? '常に最前面: ON' : '常に最前面: OFF'}
@@ -341,15 +362,16 @@ export function FullPlayer({
           </button>
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn settings-icon-btn"
             onClick={() => {
               setPanel('none');
               onOpenSettings();
             }}
-            title="設定"
+            title={hasUpdate ? '設定（アップデートあり）' : '設定'}
             aria-label="設定を開く"
           >
             <Settings size={13} />
+            {hasUpdate && <span className="update-dot" aria-hidden="true" />}
           </button>
           <button
             type="button"

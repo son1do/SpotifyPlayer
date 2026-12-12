@@ -3,6 +3,7 @@ import { SPOTIFY_REDIRECT_URI } from '../shared/constants';
 import type {
   AppSettings,
   AuthStatus,
+  ClickThroughState,
   SpotifyDevice,
   SpotifyPlaybackState,
   SpotifyPlaylist,
@@ -10,6 +11,7 @@ import type {
   SpotifyTrack,
   ThemeMode,
   UiScale,
+  UpdateInfo,
   ViewMode,
 } from '../shared/types';
 import {
@@ -89,6 +91,12 @@ export function App() {
   const [lyricsLoading, setLyricsLoading] = useState(false);
 
   const [accentPalette, setAccentPalette] = useState<AccentPalette | null>(null);
+  const [clickThrough, setClickThrough] = useState<ClickThroughState>({
+    enabled: false,
+    shortcut: 'Ctrl+Shift+L',
+  });
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
 
   const lastNonZeroVolumeRef = useRef(50);
   const volumeTimerRef = useRef<number | null>(null);
@@ -107,21 +115,33 @@ export function App() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [loadedSettings, status] = await Promise.all([
+      const [loadedSettings, status, ctState] = await Promise.all([
         window.electronAPI.getSettings(),
         window.electronAPI.getAuthStatus(),
+        window.electronAPI.getClickThrough(),
       ]);
       if (!active) return;
       setSettings(loadedSettings);
       setAuthStatus(status);
+      setClickThrough(ctState);
       if (!status.authenticated) {
         setSettingsOpen(true);
         void window.electronAPI.setSettingsOpen(true);
       }
       setInitialized(true);
     })();
+    const unsubscribeClickThrough = window.electronAPI.onClickThroughChanged((state) => {
+      setClickThrough(state);
+    });
+    const updateTimer = window.setTimeout(() => {
+      void window.electronAPI.checkForUpdates().then((info) => {
+        if (active) setUpdateInfo(info);
+      });
+    }, 4000);
     return () => {
       active = false;
+      unsubscribeClickThrough();
+      window.clearTimeout(updateTimer);
     };
   }, []);
 
@@ -448,6 +468,21 @@ export function App() {
     setSettings((prev) => ({ ...prev, alwaysOnTop: updated }));
   }, [settings.alwaysOnTop]);
 
+  const handleToggleClickThrough = useCallback(async () => {
+    const updated = await window.electronAPI.setClickThrough(!clickThrough.enabled);
+    setClickThrough(updated);
+  }, [clickThrough.enabled]);
+
+  const handleCheckUpdates = useCallback(async () => {
+    setUpdateChecking(true);
+    try {
+      const info = await window.electronAPI.checkForUpdates();
+      setUpdateInfo(info);
+    } finally {
+      setUpdateChecking(false);
+    }
+  }, []);
+
   const handleChangeViewMode = useCallback(async (mode: ViewMode) => {
     const updated = await window.electronAPI.setViewMode(mode);
     setSettings((prev) => ({ ...prev, viewMode: updated }));
@@ -538,9 +573,14 @@ export function App() {
 
   return (
     <div
-      className={`player-shell theme-${settings.theme} mode-${settingsOpen ? 'settings' : settings.viewMode}`}
+      className={`player-shell theme-${settings.theme} mode-${settingsOpen ? 'settings' : settings.viewMode} ${clickThrough.enabled ? 'is-click-through' : ''}`}
       style={dynamicStyle}
     >
+      {clickThrough.enabled && !settingsOpen && (
+        <div className="click-through-pill" aria-live="polite">
+          クリック透過中 ・ {clickThrough.shortcut} で解除
+        </div>
+      )}
       {!settingsOpen && settings.theme !== 'amoled' && (
         <div
           className={`aurora-layer ${playback?.isPlaying ? 'is-playing' : ''}`}
@@ -564,6 +604,8 @@ export function App() {
             uiScale={settings.uiScale}
             showLyrics={settings.showLyrics}
             authStatus={authStatus}
+            updateInfo={updateInfo}
+            updateChecking={updateChecking}
             canCloseToPlayer={authStatus.authenticated}
             authBusy={authBusy}
             errorMessage={authError}
@@ -571,6 +613,7 @@ export function App() {
             onChangeTheme={handleChangeTheme}
             onChangeUiScale={handleChangeUiScale}
             onToggleShowLyrics={handleToggleShowLyrics}
+            onCheckUpdates={handleCheckUpdates}
             onLogin={handleLogin}
             onLogout={handleLogout}
             onBack={() => openSettingsPanel(false)}
@@ -600,6 +643,9 @@ export function App() {
             isLiked={isLiked}
             likeBusy={likeBusy}
             alwaysOnTop={settings.alwaysOnTop}
+            clickThroughEnabled={clickThrough.enabled}
+            clickThroughShortcut={clickThrough.shortcut}
+            hasUpdate={Boolean(updateInfo?.hasUpdate)}
             onTogglePlay={handleTogglePlay}
             onPrevious={handlePrevious}
             onNext={handleNext}
@@ -607,6 +653,7 @@ export function App() {
             onVolumeWheel={handleVolumeWheel}
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
+            onToggleClickThrough={() => void handleToggleClickThrough()}
             onSwitchToNormal={() => void handleChangeViewMode('normal')}
             onSwitchToMini={() => void handleChangeViewMode('mini')}
             onOpenSettings={() => openSettingsPanel(true)}
@@ -619,6 +666,9 @@ export function App() {
             isLiked={isLiked}
             likeBusy={likeBusy}
             alwaysOnTop={settings.alwaysOnTop}
+            clickThroughEnabled={clickThrough.enabled}
+            clickThroughShortcut={clickThrough.shortcut}
+            hasUpdate={Boolean(updateInfo?.hasUpdate)}
             showLyrics={settings.showLyrics}
             lyrics={lyrics}
             activeLyricIndex={activeLyricIndex}
@@ -654,6 +704,7 @@ export function App() {
             onToggleMute={handleToggleMute}
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
+            onToggleClickThrough={() => void handleToggleClickThrough()}
             onToggleShowLyrics={() => void handleToggleShowLyrics()}
             onSwitchToCover={() => void handleChangeViewMode('cover')}
             onSwitchToMini={() => void handleChangeViewMode('mini')}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Heart,
   LayoutList,
+  Lock,
   Minimize2,
   Music2,
   Pause,
@@ -22,6 +23,9 @@ interface CoverPlayerProps {
   isLiked: boolean;
   likeBusy: boolean;
   alwaysOnTop: boolean;
+  clickThroughEnabled: boolean;
+  clickThroughShortcut: string;
+  hasUpdate: boolean;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -29,6 +33,7 @@ interface CoverPlayerProps {
   onVolumeWheel: (deltaY: number) => void;
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
+  onToggleClickThrough: () => void;
   onSwitchToNormal: () => void;
   onSwitchToMini: () => void;
   onOpenSettings: () => void;
@@ -41,6 +46,9 @@ export function CoverPlayer({
   isLiked,
   likeBusy,
   alwaysOnTop,
+  clickThroughEnabled,
+  clickThroughShortcut,
+  hasUpdate,
   onTogglePlay,
   onPrevious,
   onNext,
@@ -48,6 +56,7 @@ export function CoverPlayer({
   onVolumeWheel,
   onToggleLike,
   onToggleAlwaysOnTop,
+  onToggleClickThrough,
   onSwitchToNormal,
   onSwitchToMini,
   onOpenSettings,
@@ -116,6 +125,15 @@ export function CoverPlayer({
         <div className="cover-actions no-drag">
           <button
             type="button"
+            className={`icon-btn cover-icon-btn ${clickThroughEnabled ? 'is-active' : ''}`}
+            onClick={onToggleClickThrough}
+            title={`クリック透過ロック (${clickThroughShortcut} で切替)`}
+            aria-label="クリック透過ロックを切り替え"
+          >
+            <Lock size={11} />
+          </button>
+          <button
+            type="button"
             className={`icon-btn cover-icon-btn ${alwaysOnTop ? 'is-active' : ''}`}
             onClick={onToggleAlwaysOnTop}
             title={alwaysOnTop ? '常に最前面: ON' : '常に最前面: OFF'}
@@ -143,12 +161,13 @@ export function CoverPlayer({
           </button>
           <button
             type="button"
-            className="icon-btn cover-icon-btn"
+            className="icon-btn cover-icon-btn settings-icon-btn"
             onClick={onOpenSettings}
-            title="設定"
+            title={hasUpdate ? '設定（アップデートあり）' : '設定'}
             aria-label="設定を開く"
           >
             <Settings size={12} />
+            {hasUpdate && <span className="update-dot" aria-hidden="true" />}
           </button>
           <button
             type="button"

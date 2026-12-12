@@ -3,14 +3,16 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Download,
   Eye,
   EyeOff,
   ExternalLink,
   LogIn,
   LogOut,
+  RefreshCw,
   X,
 } from 'lucide-react';
-import type { AuthStatus, ThemeMode, UiScale } from '../../shared/types';
+import type { AuthStatus, ThemeMode, UiScale, UpdateInfo } from '../../shared/types';
 
 interface SettingsViewProps {
   clientId: string;
@@ -18,6 +20,8 @@ interface SettingsViewProps {
   uiScale: UiScale;
   showLyrics: boolean;
   authStatus: AuthStatus;
+  updateInfo: UpdateInfo | null;
+  updateChecking: boolean;
   canCloseToPlayer: boolean;
   authBusy: boolean;
   errorMessage: string | null;
@@ -25,6 +29,7 @@ interface SettingsViewProps {
   onChangeTheme: (theme: ThemeMode) => Promise<void>;
   onChangeUiScale: (scale: UiScale) => Promise<void>;
   onToggleShowLyrics: () => Promise<void>;
+  onCheckUpdates: () => Promise<void>;
   onLogin: (clientId: string) => Promise<void>;
   onLogout: () => Promise<void>;
   onBack: () => void;
@@ -50,6 +55,8 @@ export function SettingsView({
   uiScale,
   showLyrics,
   authStatus,
+  updateInfo,
+  updateChecking,
   canCloseToPlayer,
   authBusy,
   errorMessage,
@@ -57,6 +64,7 @@ export function SettingsView({
   onChangeTheme,
   onChangeUiScale,
   onToggleShowLyrics,
+  onCheckUpdates,
   onLogin,
   onLogout,
   onBack,
@@ -214,6 +222,48 @@ export function SettingsView({
               aria-label="Redirect URIをコピー"
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
+            </button>
+          </div>
+        </div>
+
+        <div className="update-card">
+          <div className="update-info">
+            <span className="update-version">
+              バージョン {updateInfo ? `v${updateInfo.currentVersion}` : 'v0.1.0'}
+            </span>
+            <span className={`update-status ${updateInfo?.hasUpdate ? 'has-update' : ''}`}>
+              {updateChecking
+                ? '確認中...'
+                : updateInfo?.error
+                  ? updateInfo.error
+                  : updateInfo?.hasUpdate && updateInfo.latestVersion
+                    ? `新バージョン v${updateInfo.latestVersion} が利用可能`
+                    : updateInfo
+                      ? '最新バージョンです'
+                      : 'GitHub Releases を確認'}
+            </span>
+          </div>
+          <div className="update-actions">
+            {updateInfo?.hasUpdate && (
+              <button
+                type="button"
+                className="update-download-btn"
+                onClick={() => void window.electronAPI.openExternal(updateInfo.releaseUrl)}
+                title="GitHub Releases を開く"
+              >
+                <Download size={12} />
+                入手
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void onCheckUpdates()}
+              disabled={updateChecking}
+              title="アップデートを確認"
+              aria-label="アップデートを確認"
+            >
+              <RefreshCw size={13} className={updateChecking ? 'spin' : ''} />
             </button>
           </div>
         </div>

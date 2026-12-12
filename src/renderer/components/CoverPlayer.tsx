@@ -5,6 +5,7 @@ import {
   Lock,
   Minimize2,
   Music2,
+  PanelRightOpen,
   Pause,
   Pin,
   PinOff,
@@ -34,6 +35,7 @@ interface CoverPlayerProps {
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
   onToggleClickThrough: () => void;
+  onSwitchToExpanded: () => void;
   onSwitchToNormal: () => void;
   onSwitchToMini: () => void;
   onOpenSettings: () => void;
@@ -57,6 +59,7 @@ export function CoverPlayer({
   onToggleLike,
   onToggleAlwaysOnTop,
   onToggleClickThrough,
+  onSwitchToExpanded,
   onSwitchToNormal,
   onSwitchToMini,
   onOpenSettings,
@@ -140,6 +143,15 @@ export function CoverPlayer({
             aria-label="常に最前面を切り替え"
           >
             {alwaysOnTop ? <Pin size={12} /> : <PinOff size={12} />}
+          </button>
+          <button
+            type="button"
+            className="icon-btn cover-icon-btn"
+            onClick={onSwitchToExpanded}
+            title="大画面モード（検索・選曲）に切り替え"
+            aria-label="大画面モードに切り替え"
+          >
+            <PanelRightOpen size={12} />
           </button>
           <button
             type="button"

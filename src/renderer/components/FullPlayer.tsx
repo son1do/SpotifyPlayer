@@ -12,6 +12,7 @@ import {
   Minimize2,
   Minus,
   Music2,
+  PanelRightOpen,
   Pause,
   Pin,
   PinOff,
@@ -90,6 +91,7 @@ interface FullPlayerProps {
   onToggleAlwaysOnTop: () => void;
   onToggleClickThrough: () => void;
   onToggleShowLyrics: () => void;
+  onSwitchToExpanded: () => void;
   onSwitchToCover: () => void;
   onSwitchToMini: () => void;
   onOpenSettings: () => void;
@@ -159,6 +161,7 @@ export function FullPlayer({
   onToggleAlwaysOnTop,
   onToggleClickThrough,
   onToggleShowLyrics,
+  onSwitchToExpanded,
   onSwitchToCover,
   onSwitchToMini,
   onOpenSettings,
@@ -335,6 +338,18 @@ export function FullPlayer({
             aria-label="常に最前面を切り替え"
           >
             {alwaysOnTop ? <Pin size={13} /> : <PinOff size={13} />}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => {
+              setPanel('none');
+              onSwitchToExpanded();
+            }}
+            title="大画面モード（検索・選曲）に切り替え"
+            aria-label="大画面モードに切り替え"
+          >
+            <PanelRightOpen size={13} />
           </button>
           <button
             type="button"

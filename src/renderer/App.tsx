@@ -20,6 +20,7 @@ import {
   type LyricLine,
 } from './api/lyricsClient';
 import {
+  addToQueue,
   checkTrackSaved,
   getAvailableDevices,
   getPlaybackQueue,
@@ -28,6 +29,7 @@ import {
   getUserPlaylists,
   nextTrack,
   pausePlayback,
+  playContextTrack,
   playContextUri,
   playPlayback,
   playTrackUri,
@@ -42,6 +44,7 @@ import {
   transferPlayback,
 } from './api/spotifyClient';
 import { CoverPlayer } from './components/CoverPlayer';
+import { ExpandedPlayer } from './components/ExpandedPlayer';
 import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
 import { SettingsView } from './components/SettingsView';
@@ -232,11 +235,14 @@ export function App() {
     };
   }, [albumArtUrl]);
 
-  // Synced lyrics via LRCLIB (only needed in normal mode when showLyrics is enabled)
+  // Synced lyrics via LRCLIB (needed in normal and expanded modes)
   const currentTrack = playback?.track ?? null;
   const currentTrackId = currentTrack?.id ?? null;
   useEffect(() => {
-    if (!settings.showLyrics || settings.viewMode !== 'normal' || !currentTrack) {
+    const needsLyrics =
+      settings.viewMode === 'expanded' ||
+      (settings.viewMode === 'normal' && settings.showLyrics);
+    if (!needsLyrics || !currentTrack) {
       setLyrics([]);
       setLyricsLoading(false);
       return;
@@ -257,8 +263,11 @@ export function App() {
   }, [currentTrackId, settings.showLyrics, settings.viewMode]);
 
   const activeLyricIndex = useMemo(
-    () => (settings.showLyrics ? getCurrentLyricIndex(lyrics, displayProgressMs) : -1),
-    [settings.showLyrics, lyrics, displayProgressMs]
+    () =>
+      settings.viewMode === 'expanded' || settings.showLyrics
+        ? getCurrentLyricIndex(lyrics, displayProgressMs)
+        : -1,
+    [settings.viewMode, settings.showLyrics, lyrics, displayProgressMs]
   );
 
   const currentLyric =
@@ -387,6 +396,20 @@ export function App() {
   const handlePlayContextUri = useCallback(
     async (uri: string) => {
       await runPlaybackAction(() => playContextUri(uri));
+    },
+    [runPlaybackAction]
+  );
+
+  const handlePlayContextTrack = useCallback(
+    async (contextUri: string, trackUri: string) => {
+      await runPlaybackAction(() => playContextTrack(contextUri, trackUri));
+    },
+    [runPlaybackAction]
+  );
+
+  const handleAddToQueue = useCallback(
+    async (uri: string) => {
+      await runPlaybackAction(() => addToQueue(uri));
     },
     [runPlaybackAction]
   );
@@ -654,9 +677,63 @@ export function App() {
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onToggleClickThrough={() => void handleToggleClickThrough()}
+            onSwitchToExpanded={() => void handleChangeViewMode('expanded')}
             onSwitchToNormal={() => void handleChangeViewMode('normal')}
             onSwitchToMini={() => void handleChangeViewMode('mini')}
             onOpenSettings={() => openSettingsPanel(true)}
+            onClose={() => void window.electronAPI.closeWindow()}
+          />
+        ) : settings.viewMode === 'expanded' ? (
+          <ExpandedPlayer
+            playback={playback}
+            displayProgressMs={displayProgressMs}
+            isLiked={isLiked}
+            likeBusy={likeBusy}
+            alwaysOnTop={settings.alwaysOnTop}
+            clickThroughEnabled={clickThrough.enabled}
+            clickThroughShortcut={clickThrough.shortcut}
+            hasUpdate={Boolean(updateInfo?.hasUpdate)}
+            lyrics={lyrics}
+            activeLyricIndex={activeLyricIndex}
+            currentLyric={currentLyric}
+            lyricsLoading={lyricsLoading}
+            volumePercent={volumePercent}
+            statusMessage={statusMessage}
+            devices={devices}
+            devicesLoading={devicesLoading}
+            queueData={queueData}
+            queueLoading={queueLoading}
+            playlists={playlists}
+            recentTracks={recentTracks}
+            libraryLoading={libraryLoading}
+            libraryScopeError={libraryScopeError}
+            onRefreshDevices={handleRefreshDevices}
+            onSelectDevice={handleSelectDevice}
+            onRefreshQueue={handleRefreshQueue}
+            onRefreshLibrary={handleRefreshLibrary}
+            onPlayTrackUri={handlePlayTrackUri}
+            onPlayContextUri={handlePlayContextUri}
+            onPlayContextTrack={handlePlayContextTrack}
+            onAddToQueue={handleAddToQueue}
+            onTogglePlay={handleTogglePlay}
+            onPrevious={handlePrevious}
+            onNext={handleNext}
+            onToggleShuffle={handleToggleShuffle}
+            onCycleRepeat={handleCycleRepeat}
+            onSeekStart={handleSeekStart}
+            onSeekChange={handleSeekChange}
+            onSeekCommit={handleSeekCommit}
+            onVolumeChange={handleVolumeChange}
+            onVolumeWheel={handleVolumeWheel}
+            onToggleMute={handleToggleMute}
+            onToggleLike={() => void handleToggleLike()}
+            onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
+            onToggleClickThrough={() => void handleToggleClickThrough()}
+            onSwitchToNormal={() => void handleChangeViewMode('normal')}
+            onSwitchToCover={() => void handleChangeViewMode('cover')}
+            onSwitchToMini={() => void handleChangeViewMode('mini')}
+            onOpenSettings={() => openSettingsPanel(true)}
+            onMinimize={() => void window.electronAPI.minimizeWindow()}
             onClose={() => void window.electronAPI.closeWindow()}
           />
         ) : (
@@ -706,6 +783,7 @@ export function App() {
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onToggleClickThrough={() => void handleToggleClickThrough()}
             onToggleShowLyrics={() => void handleToggleShowLyrics()}
+            onSwitchToExpanded={() => void handleChangeViewMode('expanded')}
             onSwitchToCover={() => void handleChangeViewMode('cover')}
             onSwitchToMini={() => void handleChangeViewMode('mini')}
             onOpenSettings={() => openSettingsPanel(true)}

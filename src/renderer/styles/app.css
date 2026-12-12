@@ -759,6 +759,14 @@ body,
   --range-progress: 0%;
   -webkit-appearance: none;
   appearance: none;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+}
+
+.range-slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
   background: linear-gradient(
@@ -768,8 +776,6 @@ body,
     var(--slider-track) var(--range-progress),
     var(--slider-track) 100%
   );
-  outline: none;
-  cursor: pointer;
 }
 
 .range-slider:disabled {
@@ -782,6 +788,7 @@ body,
   appearance: none;
   width: 10px;
   height: 10px;
+  margin-top: -3px;
   border-radius: 999px;
   background: var(--text-primary);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
@@ -790,6 +797,7 @@ body,
 }
 
 .range-slider:hover:not(:disabled)::-webkit-slider-thumb,
+.range-slider:active:not(:disabled)::-webkit-slider-thumb,
 .range-slider:focus-visible:not(:disabled)::-webkit-slider-thumb {
   opacity: 1;
 }

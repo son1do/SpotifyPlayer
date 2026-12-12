@@ -120,6 +120,9 @@ export function App() {
   });
 
   const lastNonZeroVolumeRef = useRef(50);
+  const volumePercentRef = useRef(50);
+  const isAdjustingVolumeRef = useRef(false);
+  const volumeLockUntilRef = useRef(0);
   const volumeTimerRef = useRef<number | null>(null);
   const lastCheckedTrackIdRef = useRef<string | null>(null);
   const rateLimitUntilRef = useRef(0);
@@ -183,7 +186,12 @@ export function App() {
         if (!isSeeking) {
           setDisplayProgressMs(state.progressMs);
         }
-        if (state.volumePercent !== null) {
+        if (
+          state.volumePercent !== null &&
+          !isAdjustingVolumeRef.current &&
+          Date.now() >= volumeLockUntilRef.current
+        ) {
+          volumePercentRef.current = state.volumePercent;
           setVolumePercent(state.volumePercent);
           if (state.volumePercent > 0) {
             lastNonZeroVolumeRef.current = state.volumePercent;
@@ -251,7 +259,7 @@ export function App() {
 
     const controller = startWebPlaybackPlayer({
       getAccessToken: () => window.electronAPI.getAccessToken(),
-      initialVolume: volumePercent / 100,
+      initialVolume: volumePercentRef.current / 100,
       onStatusChange: (nextStatus) => {
         setWebPlaybackStatus(nextStatus);
         if (nextStatus.state === 'error' && nextStatus.message) {
@@ -513,36 +521,94 @@ export function App() {
     [runPlaybackAction]
   );
 
+  const sendVolumeUpdate = useCallback(
+    async (clamped: number) => {
+      const isBuiltInActive =
+        Boolean(webPlaybackStatus.deviceId) && playback?.deviceId === webPlaybackStatus.deviceId;
+      if (isBuiltInActive && webPlaybackControllerRef.current) {
+        webPlaybackControllerRef.current.setVolume(clamped / 100);
+        return;
+      }
+      try {
+        setStatusMessage(null);
+        await setPlaybackVolume(clamped);
+      } catch (err) {
+        if (err instanceof SpotifyApiError) {
+          setStatusMessage(err.message);
+        } else {
+          setStatusMessage('音量の変更に失敗しました');
+        }
+      }
+    },
+    [playback?.deviceId, webPlaybackStatus.deviceId]
+  );
+
+  const handleVolumeStart = useCallback(() => {
+    isAdjustingVolumeRef.current = true;
+    volumeLockUntilRef.current = Date.now() + 5000;
+  }, []);
+
   const handleVolumeChange = useCallback(
     (nextVolume: number) => {
       const clamped = Math.max(0, Math.min(100, Math.round(nextVolume)));
+      volumePercentRef.current = clamped;
       setVolumePercent(clamped);
       if (clamped > 0) {
         lastNonZeroVolumeRef.current = clamped;
       }
+      volumeLockUntilRef.current = Date.now() + 2000;
+
+      const isBuiltInActive =
+        Boolean(webPlaybackStatus.deviceId) && playback?.deviceId === webPlaybackStatus.deviceId;
+      if (isBuiltInActive && webPlaybackControllerRef.current) {
+        webPlaybackControllerRef.current.setVolume(clamped / 100);
+        return;
+      }
+
       if (volumeTimerRef.current) {
         window.clearTimeout(volumeTimerRef.current);
       }
       volumeTimerRef.current = window.setTimeout(() => {
-        void runPlaybackAction(() => setPlaybackVolume(clamped));
-      }, 160);
+        volumeTimerRef.current = null;
+        void sendVolumeUpdate(clamped);
+      }, 180);
     },
-    [runPlaybackAction]
+    [playback?.deviceId, webPlaybackStatus.deviceId, sendVolumeUpdate]
+  );
+
+  const handleVolumeCommit = useCallback(
+    (nextVolume: number) => {
+      isAdjustingVolumeRef.current = false;
+      const clamped = Math.max(0, Math.min(100, Math.round(nextVolume)));
+      volumePercentRef.current = clamped;
+      setVolumePercent(clamped);
+      if (clamped > 0) {
+        lastNonZeroVolumeRef.current = clamped;
+      }
+      volumeLockUntilRef.current = Date.now() + 2000;
+      if (volumeTimerRef.current) {
+        window.clearTimeout(volumeTimerRef.current);
+        volumeTimerRef.current = null;
+      }
+      void sendVolumeUpdate(clamped);
+    },
+    [sendVolumeUpdate]
   );
 
   const handleVolumeWheel = useCallback(
     (deltaY: number) => {
       if (!playback || !playback.supportsVolume) return;
       const step = deltaY < 0 ? 5 : -5;
-      handleVolumeChange(volumePercent + step);
+      handleVolumeChange(volumePercentRef.current + step);
     },
-    [playback, volumePercent, handleVolumeChange]
+    [playback, handleVolumeChange]
   );
 
   const handleToggleMute = useCallback(() => {
-    const nextVolume = volumePercent === 0 ? lastNonZeroVolumeRef.current || 50 : 0;
-    handleVolumeChange(nextVolume);
-  }, [volumePercent, handleVolumeChange]);
+    const current = volumePercentRef.current;
+    const nextVolume = current === 0 ? lastNonZeroVolumeRef.current || 50 : 0;
+    handleVolumeCommit(nextVolume);
+  }, [handleVolumeCommit]);
 
   const handleToggleLike = useCallback(async () => {
     const trackId = playback?.track?.id;
@@ -820,7 +886,9 @@ export function App() {
             onSeekStart={handleSeekStart}
             onSeekChange={handleSeekChange}
             onSeekCommit={handleSeekCommit}
+            onVolumeStart={handleVolumeStart}
             onVolumeChange={handleVolumeChange}
+            onVolumeCommit={handleVolumeCommit}
             onVolumeWheel={handleVolumeWheel}
             onToggleMute={handleToggleMute}
             onToggleLike={() => void handleToggleLike()}
@@ -873,7 +941,9 @@ export function App() {
             onSeekStart={handleSeekStart}
             onSeekChange={handleSeekChange}
             onSeekCommit={handleSeekCommit}
+            onVolumeStart={handleVolumeStart}
             onVolumeChange={handleVolumeChange}
+            onVolumeCommit={handleVolumeCommit}
             onVolumeWheel={handleVolumeWheel}
             onToggleMute={handleToggleMute}
             onToggleLike={() => void handleToggleLike()}

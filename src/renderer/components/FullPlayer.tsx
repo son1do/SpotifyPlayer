@@ -84,7 +84,9 @@ interface FullPlayerProps {
   onSeekStart: () => void;
   onSeekChange: (ms: number) => void;
   onSeekCommit: (ms: number) => void;
+  onVolumeStart: () => void;
   onVolumeChange: (volume: number) => void;
+  onVolumeCommit: (volume: number) => void;
   onVolumeWheel: (deltaY: number) => void;
   onToggleMute: () => void;
   onToggleLike: () => void;
@@ -154,7 +156,9 @@ export function FullPlayer({
   onSeekStart,
   onSeekChange,
   onSeekCommit,
+  onVolumeStart,
   onVolumeChange,
+  onVolumeCommit,
   onVolumeWheel,
   onToggleMute,
   onToggleLike,
@@ -574,7 +578,11 @@ export function FullPlayer({
             value={volumePercent}
             disabled={!playback || !supportsVolume}
             style={{ '--range-progress': `${volumePercent}%` } as React.CSSProperties}
+            onPointerDown={onVolumeStart}
             onChange={(e) => onVolumeChange(Number(e.target.value))}
+            onPointerUp={(e) => onVolumeCommit(Number(e.currentTarget.value))}
+            onPointerCancel={(e) => onVolumeCommit(Number(e.currentTarget.value))}
+            onKeyUp={(e) => onVolumeCommit(Number(e.currentTarget.value))}
             aria-label="音量"
           />
         </div>

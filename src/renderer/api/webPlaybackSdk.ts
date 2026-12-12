@@ -14,6 +14,7 @@ interface SpotifyPlayerOptions {
 interface SpotifyPlayerInstance {
   connect: () => Promise<boolean>;
   disconnect: () => void;
+  setVolume?: (volume: number) => Promise<void>;
   activateElement?: () => Promise<void>;
   addListener: (event: string, cb: (payload: Record<string, unknown>) => void) => boolean;
 }
@@ -79,6 +80,7 @@ function loadSpotifyWebPlaybackSdk(): Promise<SpotifySdkNamespace> {
 
 export interface WebPlaybackController {
   activateElement: () => void;
+  setVolume: (volume01: number) => void;
   disconnect: () => void;
 }
 
@@ -211,6 +213,14 @@ export function startWebPlaybackPlayer(options: {
       if (player && typeof player.activateElement === 'function') {
         void player.activateElement().catch(() => {
           // Ignore autoplay unlock errors
+        });
+      }
+    },
+    setVolume: (volume01: number) => {
+      if (player && typeof player.setVolume === 'function') {
+        const clamped = Math.max(0, Math.min(1, volume01));
+        void player.setVolume(clamped).catch(() => {
+          // Ignore volume update errors
         });
       }
     },

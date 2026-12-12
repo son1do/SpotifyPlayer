@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SpotifyPlaybackState } from '../../shared/types';
+import { MarqueeText } from './MarqueeText';
 
 interface MiniPlayerProps {
   playback: SpotifyPlaybackState | null;
@@ -18,9 +19,13 @@ interface MiniPlayerProps {
   isLiked: boolean;
   likeBusy: boolean;
   alwaysOnTop: boolean;
+  showLyrics: boolean;
+  currentLyric: string | null;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
+  onSeekCommit: (ms: number) => void;
+  onVolumeWheel: (deltaY: number) => void;
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
   onSwitchToNormal: () => void;
@@ -33,9 +38,13 @@ export function MiniPlayer({
   isLiked,
   likeBusy,
   alwaysOnTop,
+  showLyrics,
+  currentLyric,
   onTogglePlay,
   onPrevious,
   onNext,
+  onSeekCommit,
+  onVolumeWheel,
   onToggleLike,
   onToggleAlwaysOnTop,
   onSwitchToNormal,
@@ -45,12 +54,34 @@ export function MiniPlayer({
   const durationMs = track?.durationMs ?? 0;
   const progressRatio = durationMs > 0 ? Math.min(100, (displayProgressMs / durationMs) * 100) : 0;
 
+  const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!track || durationMs <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    onSeekCommit(Math.round(durationMs * ratio));
+  };
+
+  const subtitleText =
+    showLyrics && currentLyric
+      ? `♪ ${currentLyric}`
+      : track
+        ? track.artists
+        : 'Spotify を再生';
+
   return (
-    <div className="mini-player">
+    <div
+      className="mini-player"
+      onWheel={(e) => onVolumeWheel(e.deltaY)}
+    >
       <div className="mini-main drag-region">
         <div className="mini-artwork">
           {track?.albumArtUrl ? (
-            <img src={track.albumArtUrl} alt={track.albumName} className="artwork-img" draggable={false} />
+            <img
+              src={track.albumArtUrl}
+              alt={track.albumName}
+              className="artwork-img"
+              draggable={false}
+            />
           ) : (
             <div className="artwork-placeholder">
               <Music2 size={18} />
@@ -59,12 +90,11 @@ export function MiniPlayer({
         </div>
 
         <div className="mini-meta">
-          <div className="mini-title" title={track?.name || ''}>
-            {track ? track.name : '未再生'}
-          </div>
-          <div className="mini-artist" title={track?.artists || ''}>
-            {track ? track.artists : 'Spotify を再生'}
-          </div>
+          <MarqueeText text={track ? track.name : '未再生'} className="mini-title" />
+          <MarqueeText
+            text={subtitleText}
+            className={`mini-artist ${showLyrics && currentLyric ? 'is-lyric' : ''}`}
+          />
         </div>
 
         <div className="mini-controls no-drag">
@@ -145,7 +175,16 @@ export function MiniPlayer({
         </div>
       </div>
 
-      <div className="mini-progress-track">
+      <div
+        className={`mini-progress-track no-drag ${track && durationMs > 0 ? 'is-seekable' : ''}`}
+        onClick={handleProgressClick}
+        title={track ? 'クリックで再生位置をシーク' : undefined}
+        role="slider"
+        aria-label="再生位置"
+        aria-valuemin={0}
+        aria-valuemax={durationMs}
+        aria-valuenow={displayProgressMs}
+      >
         <div className="mini-progress-fill" style={{ width: `${progressRatio}%` }} />
       </div>
     </div>

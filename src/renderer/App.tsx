@@ -1,8 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SPOTIFY_REDIRECT_URI } from '../shared/constants';
-import type { AppSettings, AuthStatus, SpotifyPlaybackState, ViewMode } from '../shared/types';
+import type {
+  AppSettings,
+  AuthStatus,
+  SpotifyDevice,
+  SpotifyPlaybackState,
+  ThemeMode,
+  ViewMode,
+} from '../shared/types';
+import {
+  fetchSyncedLyrics,
+  getCurrentLyricLine,
+  type LyricLine,
+} from './api/lyricsClient';
 import {
   checkTrackSaved,
+  getAvailableDevices,
   getPlaybackState,
   nextTrack,
   pausePlayback,
@@ -12,11 +25,15 @@ import {
   saveTrack,
   seekPlayback,
   setPlaybackVolume,
+  setRepeatState,
+  setShuffleState,
   SpotifyApiError,
+  transferPlayback,
 } from './api/spotifyClient';
 import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
 import { SettingsView } from './components/SettingsView';
+import { extractAccentPalette, type AccentPalette } from './utils/colorExtractor';
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -25,6 +42,8 @@ export function App() {
     clientId: '',
     alwaysOnTop: true,
     viewMode: 'normal',
+    theme: 'dark',
+    showLyrics: true,
   });
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
     authenticated: false,
@@ -43,6 +62,14 @@ export function App() {
   const [likeBusy, setLikeBusy] = useState(false);
   const [volumePercent, setVolumePercent] = useState(50);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const [devices, setDevices] = useState<SpotifyDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+
+  const [lyrics, setLyrics] = useState<LyricLine[]>([]);
+  const [lyricsLoading, setLyricsLoading] = useState(false);
+
+  const [accentPalette, setAccentPalette] = useState<AccentPalette | null>(null);
 
   const lastNonZeroVolumeRef = useRef(50);
   const volumeTimerRef = useRef<number | null>(null);
@@ -150,6 +177,47 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [playback, isSeeking]);
 
+  // Dynamic accent color from album artwork
+  const albumArtUrl = playback?.track?.albumArtUrl ?? null;
+  useEffect(() => {
+    let active = true;
+    void extractAccentPalette(albumArtUrl).then((palette) => {
+      if (active) setAccentPalette(palette);
+    });
+    return () => {
+      active = false;
+    };
+  }, [albumArtUrl]);
+
+  // Synced lyrics via LRCLIB
+  const currentTrack = playback?.track ?? null;
+  const currentTrackId = currentTrack?.id ?? null;
+  useEffect(() => {
+    if (!settings.showLyrics || !currentTrack) {
+      setLyrics([]);
+      setLyricsLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLyricsLoading(true);
+    setLyrics([]);
+    void fetchSyncedLyrics(currentTrack).then((lines) => {
+      if (!active) return;
+      setLyrics(lines);
+      setLyricsLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [currentTrackId, settings.showLyrics]);
+
+  const currentLyric = useMemo(
+    () => (settings.showLyrics ? getCurrentLyricLine(lyrics, displayProgressMs) : null),
+    [settings.showLyrics, lyrics, displayProgressMs]
+  );
+
   const runPlaybackAction = useCallback(
     async (action: () => Promise<void>) => {
       try {
@@ -188,6 +256,46 @@ export function App() {
     void runPlaybackAction(nextTrack);
   }, [runPlaybackAction]);
 
+  const handleToggleShuffle = useCallback(() => {
+    if (!playback) return;
+    const nextShuffle = !playback.shuffleState;
+    setPlayback((prev) => (prev ? { ...prev, shuffleState: nextShuffle } : prev));
+    void runPlaybackAction(() => setShuffleState(nextShuffle));
+  }, [playback, runPlaybackAction]);
+
+  const handleCycleRepeat = useCallback(() => {
+    if (!playback) return;
+    const nextRepeat: 'off' | 'context' | 'track' =
+      playback.repeatState === 'off'
+        ? 'context'
+        : playback.repeatState === 'context'
+          ? 'track'
+          : 'off';
+    setPlayback((prev) => (prev ? { ...prev, repeatState: nextRepeat } : prev));
+    void runPlaybackAction(() => setRepeatState(nextRepeat));
+  }, [playback, runPlaybackAction]);
+
+  const handleRefreshDevices = useCallback(async () => {
+    setDevicesLoading(true);
+    try {
+      const list = await getAvailableDevices();
+      setDevices(list);
+    } catch (err) {
+      if (err instanceof SpotifyApiError) {
+        setStatusMessage(err.message);
+      }
+    } finally {
+      setDevicesLoading(false);
+    }
+  }, []);
+
+  const handleSelectDevice = useCallback(
+    async (deviceId: string) => {
+      await runPlaybackAction(() => transferPlayback(deviceId, playback?.isPlaying ?? true));
+    },
+    [playback?.isPlaying, runPlaybackAction]
+  );
+
   const handleSeekStart = useCallback(() => {
     setIsSeeking(true);
   }, []);
@@ -208,18 +316,28 @@ export function App() {
 
   const handleVolumeChange = useCallback(
     (nextVolume: number) => {
-      setVolumePercent(nextVolume);
-      if (nextVolume > 0) {
-        lastNonZeroVolumeRef.current = nextVolume;
+      const clamped = Math.max(0, Math.min(100, Math.round(nextVolume)));
+      setVolumePercent(clamped);
+      if (clamped > 0) {
+        lastNonZeroVolumeRef.current = clamped;
       }
       if (volumeTimerRef.current) {
         window.clearTimeout(volumeTimerRef.current);
       }
       volumeTimerRef.current = window.setTimeout(() => {
-        void runPlaybackAction(() => setPlaybackVolume(nextVolume));
+        void runPlaybackAction(() => setPlaybackVolume(clamped));
       }, 160);
     },
     [runPlaybackAction]
+  );
+
+  const handleVolumeWheel = useCallback(
+    (deltaY: number) => {
+      if (!playback || !playback.supportsVolume) return;
+      const step = deltaY < 0 ? 5 : -5;
+      handleVolumeChange(volumePercent + step);
+    },
+    [playback, volumePercent, handleVolumeChange]
   );
 
   const handleToggleMute = useCallback(() => {
@@ -260,6 +378,16 @@ export function App() {
     setSettings((prev) => ({ ...prev, viewMode: updated }));
   }, []);
 
+  const handleChangeTheme = useCallback(async (theme: ThemeMode) => {
+    const updated = await window.electronAPI.setTheme(theme);
+    setSettings((prev) => ({ ...prev, theme: updated }));
+  }, []);
+
+  const handleToggleShowLyrics = useCallback(async () => {
+    const updated = await window.electronAPI.setShowLyrics(!settings.showLyrics);
+    setSettings((prev) => ({ ...prev, showLyrics: updated }));
+  }, [settings.showLyrics]);
+
   const handleSaveClientId = useCallback(async (clientId: string) => {
     const updated = await window.electronAPI.setClientId(clientId);
     setSettings(updated);
@@ -299,20 +427,31 @@ export function App() {
       setPlayback(null);
       setIsLiked(false);
       setDisplayProgressMs(0);
+      setLyrics([]);
     } finally {
       setAuthBusy(false);
     }
   }, []);
 
   if (!initialized) {
-    return <div className="player-shell" />;
+    return <div className="player-shell theme-dark" />;
   }
 
-  const albumArtUrl = playback?.track?.albumArtUrl ?? null;
+  const dynamicStyle =
+    accentPalette && !settingsOpen
+      ? ({
+          '--accent': settings.theme === 'light' ? accentPalette.accentLight : accentPalette.accent,
+          '--accent-hover': accentPalette.accentHover,
+          '--accent-glow': accentPalette.accentGlow,
+        } as React.CSSProperties)
+      : undefined;
 
   return (
-    <div className={`player-shell mode-${settingsOpen ? 'settings' : settings.viewMode}`}>
-      {albumArtUrl && !settingsOpen && (
+    <div
+      className={`player-shell theme-${settings.theme} mode-${settingsOpen ? 'settings' : settings.viewMode}`}
+      style={dynamicStyle}
+    >
+      {albumArtUrl && !settingsOpen && settings.theme !== 'amoled' && (
         <div
           className="ambient-backdrop"
           style={{ backgroundImage: `url(${albumArtUrl})` }}
@@ -324,11 +463,15 @@ export function App() {
         {settingsOpen ? (
           <SettingsView
             clientId={settings.clientId}
+            theme={settings.theme}
+            showLyrics={settings.showLyrics}
             authStatus={authStatus}
             canCloseToPlayer={authStatus.authenticated}
             authBusy={authBusy}
             errorMessage={authError}
             onSaveClientId={handleSaveClientId}
+            onChangeTheme={handleChangeTheme}
+            onToggleShowLyrics={handleToggleShowLyrics}
             onLogin={handleLogin}
             onLogout={handleLogout}
             onBack={() => openSettingsPanel(false)}
@@ -341,9 +484,13 @@ export function App() {
             isLiked={isLiked}
             likeBusy={likeBusy}
             alwaysOnTop={settings.alwaysOnTop}
+            showLyrics={settings.showLyrics}
+            currentLyric={currentLyric}
             onTogglePlay={handleTogglePlay}
             onPrevious={handlePrevious}
             onNext={handleNext}
+            onSeekCommit={handleSeekCommit}
+            onVolumeWheel={handleVolumeWheel}
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onSwitchToNormal={() => void handleChangeViewMode('normal')}
@@ -356,18 +503,29 @@ export function App() {
             isLiked={isLiked}
             likeBusy={likeBusy}
             alwaysOnTop={settings.alwaysOnTop}
+            showLyrics={settings.showLyrics}
+            currentLyric={currentLyric}
+            lyricsLoading={lyricsLoading}
             volumePercent={volumePercent}
             statusMessage={statusMessage}
+            devices={devices}
+            devicesLoading={devicesLoading}
+            onRefreshDevices={handleRefreshDevices}
+            onSelectDevice={handleSelectDevice}
             onTogglePlay={handleTogglePlay}
             onPrevious={handlePrevious}
             onNext={handleNext}
+            onToggleShuffle={handleToggleShuffle}
+            onCycleRepeat={handleCycleRepeat}
             onSeekStart={handleSeekStart}
             onSeekChange={handleSeekChange}
             onSeekCommit={handleSeekCommit}
             onVolumeChange={handleVolumeChange}
+            onVolumeWheel={handleVolumeWheel}
             onToggleMute={handleToggleMute}
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
+            onToggleShowLyrics={() => void handleToggleShowLyrics()}
             onSwitchToMini={() => void handleChangeViewMode('mini')}
             onOpenSettings={() => openSettingsPanel(true)}
             onMinimize={() => void window.electronAPI.minimizeWindow()}

@@ -8,28 +8,42 @@ import {
   LogOut,
   X,
 } from 'lucide-react';
-import type { AuthStatus } from '../../shared/types';
+import type { AuthStatus, ThemeMode } from '../../shared/types';
 
 interface SettingsViewProps {
   clientId: string;
+  theme: ThemeMode;
+  showLyrics: boolean;
   authStatus: AuthStatus;
   canCloseToPlayer: boolean;
   authBusy: boolean;
   errorMessage: string | null;
   onSaveClientId: (clientId: string) => Promise<void>;
+  onChangeTheme: (theme: ThemeMode) => Promise<void>;
+  onToggleShowLyrics: () => Promise<void>;
   onLogin: (clientId: string) => Promise<void>;
   onLogout: () => Promise<void>;
   onBack: () => void;
   onCloseApp: () => void;
 }
 
+const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
+  { value: 'dark', label: 'ダーク' },
+  { value: 'light', label: 'ライト' },
+  { value: 'amoled', label: 'AMOLED' },
+];
+
 export function SettingsView({
   clientId,
+  theme,
+  showLyrics,
   authStatus,
   canCloseToPlayer,
   authBusy,
   errorMessage,
   onSaveClientId,
+  onChangeTheme,
+  onToggleShowLyrics,
   onLogin,
   onLogout,
   onBack,
@@ -71,7 +85,7 @@ export function SettingsView({
               <ArrowLeft size={14} />
             </button>
           )}
-          <span className="settings-title">Spotify 接続設定</span>
+          <span className="settings-title">設定</span>
         </div>
 
         <div className="window-actions no-drag">
@@ -88,6 +102,37 @@ export function SettingsView({
       </div>
 
       <div className="settings-body no-drag">
+        <div className="field-group">
+          <span className="field-label">カラーテーマ</span>
+          <div className="segmented-control">
+            {THEME_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`segment-btn ${theme === option.value ? 'is-selected' : ''}`}
+                onClick={() => void onChangeTheme(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="toggle-row">
+          <div className="toggle-info">
+            <span className="field-label">1行同期歌詞（LRCLIB）</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showLyrics}
+            className={`switch-btn ${showLyrics ? 'is-on' : ''}`}
+            onClick={() => void onToggleShowLyrics()}
+          >
+            <span className="switch-thumb" />
+          </button>
+        </div>
+
         <div className="field-group">
           <div className="field-label-row">
             <label htmlFor="client-id-input" className="field-label">

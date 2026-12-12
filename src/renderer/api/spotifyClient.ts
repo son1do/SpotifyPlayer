@@ -1,4 +1,4 @@
-import type { SpotifyPlaybackState } from '../../shared/types';
+import type { SpotifyDevice, SpotifyPlaybackState } from '../../shared/types';
 
 const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
 
@@ -84,6 +84,7 @@ interface RawPlaybackResponse {
   shuffle_state: boolean;
   repeat_state: 'off' | 'track' | 'context';
   device?: {
+    id?: string | null;
     name?: string;
     volume_percent?: number | null;
     supports_volume?: boolean;
@@ -126,6 +127,7 @@ export async function getPlaybackState(): Promise<SpotifyPlaybackState | null> {
     progressMs: data.progress_ms ?? 0,
     volumePercent:
       typeof data.device?.volume_percent === 'number' ? data.device.volume_percent : null,
+    deviceId: data.device?.id || null,
     deviceName: data.device?.name || null,
     supportsVolume: data.device?.supports_volume ?? true,
     shuffleState: Boolean(data.shuffle_state),
@@ -179,5 +181,51 @@ export async function saveTrack(trackId: string): Promise<void> {
 export async function removeSavedTrack(trackId: string): Promise<void> {
   await requestSpotify(`/me/tracks?ids=${encodeURIComponent(trackId)}`, {
     method: 'DELETE',
+  });
+}
+
+export async function setShuffleState(enabled: boolean): Promise<void> {
+  await requestSpotify(`/me/player/shuffle?state=${enabled ? 'true' : 'false'}`, {
+    method: 'PUT',
+  });
+}
+
+export async function setRepeatState(state: 'off' | 'context' | 'track'): Promise<void> {
+  await requestSpotify(`/me/player/repeat?state=${state}`, {
+    method: 'PUT',
+  });
+}
+
+interface RawDevicesResponse {
+  devices?: Array<{
+    id?: string | null;
+    name?: string;
+    type?: string;
+    is_active?: boolean;
+    volume_percent?: number | null;
+  }>;
+}
+
+export async function getAvailableDevices(): Promise<SpotifyDevice[]> {
+  const data = await requestSpotify<RawDevicesResponse>('/me/player/devices', {}, false);
+  if (!data?.devices) return [];
+  return data.devices
+    .filter((d): d is NonNullable<typeof d> & { id: string } => Boolean(d.id))
+    .map((d) => ({
+      id: d.id,
+      name: d.name || 'Unknown Device',
+      type: d.type || 'Computer',
+      isActive: Boolean(d.is_active),
+      volumePercent: typeof d.volume_percent === 'number' ? d.volume_percent : null,
+    }));
+}
+
+export async function transferPlayback(deviceId: string, play = true): Promise<void> {
+  await requestSpotify('/me/player', {
+    method: 'PUT',
+    body: JSON.stringify({
+      device_ids: [deviceId],
+      play,
+    }),
   });
 }

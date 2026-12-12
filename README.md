@@ -102,7 +102,8 @@ npm run dist:win:all
 
 ### GitHub Releases 自動公開
 
-`.github/workflows/release.yml` により、`v*` 形式のタグを push すると GitHub Actions が Windows ランナー上で自動ビルドし、ポータブル版・インストーラー版の両 `.exe` を GitHub Releases に公開します。
+- **タグ指定リリース（`.github/workflows/release.yml`）**: `v*` 形式のタグを push すると Windows ランナー上で自動ビルドし、ポータブル版・インストーラー版の両 `.exe` を GitHub Releases に公開します。
+- **週 1 自動リリース（`.github/workflows/weekly-release.yml`）**: 毎週月曜 09:00 JST に前回リリース以降のアプリ本体（`src/`・`package.json` 等）への更新有無を確認し、変更がある場合のみパッチバージョン（例: `v0.1.0` → `v0.1.1`）を自動更新してビルド・公開します（`README.md` や `docs/` のみの変更はスキップ）。
 
 ```powershell
 git tag v0.1.0

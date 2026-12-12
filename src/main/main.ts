@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen, shell } from 'electron';
 import path from 'node:path';
 import { SPOTIFY_REDIRECT_URI, WINDOW_SIZES } from '../shared/constants';
-import type { AppSettings, AuthStatus, ThemeMode, ViewMode } from '../shared/types';
+import type { AppSettings, AuthStatus, ThemeMode, UiScale, ViewMode } from '../shared/types';
 import {
   getValidAccessToken,
   isAuthenticated,
@@ -18,6 +18,7 @@ let settings: AppSettings = {
   alwaysOnTop: true,
   viewMode: 'normal',
   theme: 'dark',
+  uiScale: 1,
   showLyrics: true,
 };
 let isSettingsOpen = false;
@@ -25,22 +26,26 @@ let isOverlayOpen = false;
 let moveSaveTimer: NodeJS.Timeout | null = null;
 
 function getTargetWindowSize(): { width: number; height: number } {
-  if (isSettingsOpen) {
-    return WINDOW_SIZES.settings;
-  }
-  if (settings.viewMode === 'normal' && isOverlayOpen) {
-    return WINDOW_SIZES.overlay;
-  }
-  if (settings.viewMode === 'normal' && settings.showLyrics) {
-    return WINDOW_SIZES.normalLyrics;
-  }
-  return WINDOW_SIZES[settings.viewMode];
+  const base = isSettingsOpen
+    ? WINDOW_SIZES.settings
+    : settings.viewMode === 'normal' && isOverlayOpen
+      ? WINDOW_SIZES.overlay
+      : settings.viewMode === 'normal' && settings.showLyrics
+        ? WINDOW_SIZES.normalLyrics
+        : WINDOW_SIZES[settings.viewMode];
+
+  const scale = settings.uiScale || 1;
+  return {
+    width: Math.round(base.width * scale),
+    height: Math.round(base.height * scale),
+  };
 }
 
 function applyWindowSize(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const { width, height } = getTargetWindowSize();
   const [x, y] = mainWindow.getPosition();
+  mainWindow.webContents.setZoomFactor(settings.uiScale || 1);
   mainWindow.setMinimumSize(width, height);
   mainWindow.setMaximumSize(width, height);
   mainWindow.setBounds({ x, y, width, height }, false);
@@ -110,6 +115,12 @@ function createWindow(): void {
     mainWindow.setAlwaysOnTop(true, 'floating');
   }
 
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.setZoomFactor(settings.uiScale || 1);
+    }
+  });
+
   mainWindow.on('move', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (moveSaveTimer) clearTimeout(moveSaveTimer);
@@ -151,7 +162,11 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('window:setViewMode', (_event, mode: ViewMode) => {
-    settings = { ...settings, viewMode: mode === 'mini' ? 'mini' : 'normal' };
+    settings = {
+      ...settings,
+      viewMode: mode === 'mini' || mode === 'cover' ? mode : 'normal',
+    };
+    isOverlayOpen = false;
     saveSettings(settings);
     applyWindowSize();
     return settings.viewMode;
@@ -165,6 +180,16 @@ function registerIpcHandlers(): void {
     };
     saveSettings(settings);
     return settings.theme;
+  });
+
+  ipcMain.handle('settings:setUiScale', (_event, scale: UiScale) => {
+    settings = {
+      ...settings,
+      uiScale: scale === 0.9 || scale === 1.15 ? scale : 1,
+    };
+    saveSettings(settings);
+    applyWindowSize();
+    return settings.uiScale;
   });
 
   ipcMain.handle('settings:setShowLyrics', (_event, show: boolean) => {

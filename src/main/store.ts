@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   alwaysOnTop: true,
   viewMode: 'normal',
   theme: 'dark',
+  uiScale: 1,
   showLyrics: true,
 };
 
@@ -58,11 +59,14 @@ export function loadSettings(): AppSettings {
       return {
         clientId: parsed.clientId?.trim() || envClientId,
         alwaysOnTop: typeof parsed.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : DEFAULT_SETTINGS.alwaysOnTop,
-        viewMode: parsed.viewMode === 'mini' ? 'mini' : 'normal',
+        viewMode:
+          parsed.viewMode === 'mini' || parsed.viewMode === 'cover' ? parsed.viewMode : 'normal',
         theme:
           parsed.theme === 'light' || parsed.theme === 'amoled' || parsed.theme === 'vibrant'
             ? parsed.theme
             : DEFAULT_SETTINGS.theme,
+        uiScale:
+          parsed.uiScale === 0.9 || parsed.uiScale === 1.15 ? parsed.uiScale : DEFAULT_SETTINGS.uiScale,
         showLyrics:
           typeof parsed.showLyrics === 'boolean'
             ? parsed.showLyrics

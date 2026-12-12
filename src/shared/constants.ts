@@ -18,6 +18,7 @@ export const WINDOW_SIZES = {
   normal: { width: 364, height: 204 },
   normalLyrics: { width: 364, height: 236 },
   overlay: { width: 364, height: 350 },
+  cover: { width: 256, height: 292 },
   mini: { width: 336, height: 66 },
-  settings: { width: 364, height: 408 },
+  settings: { width: 364, height: 458 },
 } as const;

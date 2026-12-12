@@ -1,5 +1,6 @@
-export type ViewMode = 'normal' | 'mini';
+export type ViewMode = 'normal' | 'cover' | 'mini';
 export type ThemeMode = 'dark' | 'light' | 'amoled' | 'vibrant';
+export type UiScale = 0.9 | 1 | 1.15;
 
 export interface WindowPosition {
   x: number;
@@ -11,6 +12,7 @@ export interface AppSettings {
   alwaysOnTop: boolean;
   viewMode: ViewMode;
   theme: ThemeMode;
+  uiScale: UiScale;
   showLyrics: boolean;
   windowPosition?: WindowPosition;
 }
@@ -72,6 +74,7 @@ export interface ElectronAPI {
   setAlwaysOnTop: (value: boolean) => Promise<boolean>;
   setViewMode: (mode: ViewMode) => Promise<ViewMode>;
   setTheme: (theme: ThemeMode) => Promise<ThemeMode>;
+  setUiScale: (scale: UiScale) => Promise<UiScale>;
   setShowLyrics: (show: boolean) => Promise<boolean>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   setOverlayOpen: (open: boolean) => Promise<void>;

@@ -31,6 +31,7 @@ import {
   getAvailableDevices,
   getPlaybackQueue,
   getPlaybackState,
+  getRateLimitRemainingSeconds,
   getRecentlyPlayed,
   getUserPlaylists,
   nextTrack,
@@ -56,7 +57,9 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { SettingsView } from './components/SettingsView';
 import { extractAccentPalette, type AccentPalette } from './utils/colorExtractor';
 
-const POLL_INTERVAL_MS = 3000;
+const POLL_ACTIVE_MS = 5000;
+const POLL_IDLE_MS = 12000;
+const POLL_SDK_ACTIVE_MS = 15000;
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings>({
@@ -123,11 +126,14 @@ export function App() {
   const volumePercentRef = useRef(50);
   const isAdjustingVolumeRef = useRef(false);
   const volumeLockUntilRef = useRef(0);
+  const isSeekingRef = useRef(false);
   const volumeTimerRef = useRef<number | null>(null);
   const lastCheckedTrackIdRef = useRef<string | null>(null);
-  const rateLimitUntilRef = useRef(0);
+  const refreshInFlightRef = useRef(false);
+  const lastRefreshAtRef = useRef(0);
+  const playbackRef = useRef<SpotifyPlaybackState | null>(null);
+  const webPlaybackDeviceIdRef = useRef<string | null>(null);
   const webPlaybackControllerRef = useRef<WebPlaybackController | null>(null);
-  const sdkSyncTimerRef = useRef<number | null>(null);
 
   const openSettingsPanel = useCallback((open: boolean) => {
     setSettingsOpen(open);
@@ -175,15 +181,24 @@ export function App() {
 
   const refreshPlayback = useCallback(async () => {
     if (!authStatus.authenticated) return;
-    if (Date.now() < rateLimitUntilRef.current) return;
+    if (refreshInFlightRef.current) return;
 
+    const rateLimitSec = getRateLimitRemainingSeconds();
+    if (rateLimitSec > 0) {
+      setStatusMessage(`APIリクエスト上限のため待機中です（あと ${rateLimitSec} 秒）`);
+      return;
+    }
+
+    refreshInFlightRef.current = true;
+    lastRefreshAtRef.current = Date.now();
     try {
       const state = await getPlaybackState();
+      playbackRef.current = state;
       setPlayback(state);
       setStatusMessage(null);
 
       if (state) {
-        if (!isSeeking) {
+        if (!isSeekingRef.current) {
           setDisplayProgressMs(state.progressMs);
         }
         if (
@@ -224,23 +239,63 @@ export function App() {
           openSettingsPanel(true);
           return;
         }
-        if (err.status === 429) {
-          rateLimitUntilRef.current = Date.now() + (err.retryAfterSeconds ?? 5) * 1000;
-        }
         setStatusMessage(err.message);
       } else {
         setStatusMessage('通信エラーが発生しました');
       }
+    } finally {
+      refreshInFlightRef.current = false;
     }
-  }, [authStatus.authenticated, isSeeking, openSettingsPanel]);
+  }, [authStatus.authenticated, openSettingsPanel]);
 
   useEffect(() => {
     if (!initialized || !authStatus.authenticated) return;
-    void refreshPlayback();
-    const timer = window.setInterval(() => {
-      void refreshPlayback();
-    }, POLL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
+
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const getNextDelay = (): number => {
+      const rateLimitSec = getRateLimitRemainingSeconds();
+      if (rateLimitSec > 0) {
+        return (rateLimitSec + 1) * 1000;
+      }
+      if (document.hidden) {
+        return POLL_IDLE_MS;
+      }
+      const current = playbackRef.current;
+      const sdkDeviceId = webPlaybackDeviceIdRef.current;
+      if (sdkDeviceId && current?.deviceId === sdkDeviceId) {
+        return POLL_SDK_ACTIVE_MS;
+      }
+      return current?.isPlaying ? POLL_ACTIVE_MS : POLL_IDLE_MS;
+    };
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(async () => {
+        await refreshPlayback();
+        scheduleNext();
+      }, getNextDelay());
+    };
+
+    void refreshPlayback().then(scheduleNext);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.hidden) return;
+      if (Date.now() - lastRefreshAtRef.current >= 3000 && getRateLimitRemainingSeconds() === 0) {
+        void refreshPlayback().then(scheduleNext);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
   }, [initialized, authStatus.authenticated, refreshPlayback]);
 
   // Built-in Spotify Web Playback SDK (experimental standalone playback via Castlabs ECS)
@@ -248,6 +303,7 @@ export function App() {
     if (!initialized || !authStatus.authenticated || !settings.enableWebPlayback) {
       webPlaybackControllerRef.current?.disconnect();
       webPlaybackControllerRef.current = null;
+      webPlaybackDeviceIdRef.current = null;
       setWebPlaybackStatus({
         state: 'disabled',
         deviceId: null,
@@ -261,33 +317,57 @@ export function App() {
       getAccessToken: () => window.electronAPI.getAccessToken(),
       initialVolume: volumePercentRef.current / 100,
       onStatusChange: (nextStatus) => {
+        webPlaybackDeviceIdRef.current = nextStatus.deviceId;
         setWebPlaybackStatus(nextStatus);
         if (nextStatus.state === 'error' && nextStatus.message) {
           setStatusMessage(nextStatus.message);
         }
       },
-      onStateChanged: () => {
-        if (sdkSyncTimerRef.current) {
-          window.clearTimeout(sdkSyncTimerRef.current);
+      onStateChanged: (sdkState) => {
+        if (!sdkState) return;
+        const deviceId = webPlaybackDeviceIdRef.current;
+        const nextPlayback: SpotifyPlaybackState = {
+          isPlaying: sdkState.isPlaying,
+          progressMs: sdkState.progressMs,
+          volumePercent: volumePercentRef.current,
+          deviceId,
+          deviceName: 'Spotify Mini Player',
+          supportsVolume: true,
+          shuffleState: sdkState.shuffleState,
+          repeatState: sdkState.repeatState,
+          track: sdkState.track,
+          fetchedAt: Date.now(),
+        };
+        playbackRef.current = nextPlayback;
+        setPlayback(nextPlayback);
+        if (!isSeekingRef.current) {
+          setDisplayProgressMs(sdkState.progressMs);
         }
-        sdkSyncTimerRef.current = window.setTimeout(() => {
-          void refreshPlayback();
-        }, 250);
+        const trackId = sdkState.track?.id ?? null;
+        if (
+          trackId &&
+          trackId !== lastCheckedTrackIdRef.current &&
+          getRateLimitRemainingSeconds() === 0
+        ) {
+          lastCheckedTrackIdRef.current = trackId;
+          void checkTrackSaved(trackId)
+            .then((saved) => setIsLiked(saved))
+            .catch(() => {
+              // Ignore transient failure
+            });
+        }
       },
     });
     webPlaybackControllerRef.current = controller;
 
     return () => {
-      if (sdkSyncTimerRef.current) {
-        window.clearTimeout(sdkSyncTimerRef.current);
-        sdkSyncTimerRef.current = null;
-      }
       controller.disconnect();
       if (webPlaybackControllerRef.current === controller) {
         webPlaybackControllerRef.current = null;
       }
+      webPlaybackDeviceIdRef.current = null;
     };
-  }, [initialized, authStatus.authenticated, settings.enableWebPlayback, refreshPlayback]);
+  }, [initialized, authStatus.authenticated, settings.enableWebPlayback]);
 
   useEffect(() => {
     if (!playback?.isPlaying || !playback.track || isSeeking) return;
@@ -354,9 +434,14 @@ export function App() {
       try {
         setStatusMessage(null);
         await action();
-        window.setTimeout(() => {
-          void refreshPlayback();
-        }, 350);
+        const isBuiltInActive =
+          Boolean(webPlaybackDeviceIdRef.current) &&
+          playbackRef.current?.deviceId === webPlaybackDeviceIdRef.current;
+        if (!isBuiltInActive) {
+          window.setTimeout(() => {
+            void refreshPlayback();
+          }, 600);
+        }
       } catch (err) {
         if (err instanceof SpotifyApiError) {
           setStatusMessage(err.message);
@@ -504,6 +589,7 @@ export function App() {
   );
 
   const handleSeekStart = useCallback(() => {
+    isSeekingRef.current = true;
     setIsSeeking(true);
   }, []);
 
@@ -513,6 +599,7 @@ export function App() {
 
   const handleSeekCommit = useCallback(
     (ms: number) => {
+      isSeekingRef.current = false;
       setIsSeeking(false);
       setDisplayProgressMs(ms);
       setPlayback((prev) => (prev ? { ...prev, progressMs: ms, fetchedAt: Date.now() } : prev));

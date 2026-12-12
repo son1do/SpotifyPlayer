@@ -11,6 +11,14 @@ import type {
 
 const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
 
+let globalRateLimitUntil = 0;
+let consecutiveRateLimits = 0;
+
+export function getRateLimitRemainingSeconds(): number {
+  const remainingMs = globalRateLimitUntil - Date.now();
+  return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+}
+
 export class SpotifyApiError extends Error {
   status: number;
   retryAfterSeconds?: number;
@@ -28,6 +36,15 @@ async function requestSpotify<T>(
   options: RequestInit = {},
   allowNoContent = true
 ): Promise<T | null> {
+  const remainingSec = getRateLimitRemainingSeconds();
+  if (remainingSec > 0) {
+    throw new SpotifyApiError(
+      `APIリクエスト上限のため待機中です（あと ${remainingSec} 秒）`,
+      429,
+      remainingSec
+    );
+  }
+
   const token = await window.electronAPI.getAccessToken();
   if (!token) {
     throw new SpotifyApiError('Spotifyにログインしてください。', 401);
@@ -43,6 +60,7 @@ async function requestSpotify<T>(
   });
 
   if (response.status === 204 && allowNoContent) {
+    consecutiveRateLimits = 0;
     return null;
   }
 
@@ -63,8 +81,16 @@ async function requestSpotify<T>(
       );
     }
     if (response.status === 429) {
-      const retryAfter = Number(response.headers.get('Retry-After') || '5');
-      throw new SpotifyApiError('APIリクエスト上限に達しました。しばらくお待ちください。', 429, retryAfter);
+      consecutiveRateLimits += 1;
+      const headerVal = Number(response.headers.get('Retry-After'));
+      const baseRetry = Number.isFinite(headerVal) && headerVal > 0 ? Math.ceil(headerVal) : 10;
+      const backoffSec = Math.min(60, Math.max(baseRetry, 10 * consecutiveRateLimits));
+      globalRateLimitUntil = Date.now() + backoffSec * 1000;
+      throw new SpotifyApiError(
+        `APIリクエスト上限に達しました（${backoffSec} 秒後に自動再開します）`,
+        429,
+        backoffSec
+      );
     }
 
     let message = `Spotify APIエラー (${response.status})`;
@@ -78,6 +104,8 @@ async function requestSpotify<T>(
     }
     throw new SpotifyApiError(message, response.status);
   }
+
+  consecutiveRateLimits = 0;
 
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {

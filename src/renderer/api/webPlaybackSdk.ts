@@ -1,8 +1,18 @@
+import type { SpotifyTrack } from '../../shared/types';
+
 export interface WebPlaybackStatus {
   state: 'disabled' | 'loading' | 'ready' | 'error';
   deviceId: string | null;
   deviceName: string;
   message: string | null;
+}
+
+export interface WebPlaybackSdkState {
+  isPlaying: boolean;
+  progressMs: number;
+  shuffleState: boolean;
+  repeatState: 'off' | 'track' | 'context';
+  track: SpotifyTrack | null;
 }
 
 interface SpotifyPlayerOptions {
@@ -84,11 +94,78 @@ export interface WebPlaybackController {
   disconnect: () => void;
 }
 
+function extractIdFromUri(uri?: string): string | null {
+  if (!uri) return null;
+  const parts = uri.split(':');
+  return parts.length >= 3 ? parts[2] : null;
+}
+
+function parseSdkState(payload: Record<string, unknown> | null): WebPlaybackSdkState | null {
+  if (!payload || typeof payload !== 'object') return null;
+
+  const paused = Boolean(payload.paused);
+  const position = typeof payload.position === 'number' ? payload.position : 0;
+  const shuffle = Boolean(payload.shuffle);
+  const repeatMode = typeof payload.repeat_mode === 'number' ? payload.repeat_mode : 0;
+  const repeatState: 'off' | 'context' | 'track' =
+    repeatMode === 2 ? 'track' : repeatMode === 1 ? 'context' : 'off';
+
+  const trackWindow = payload.track_window as
+    | {
+        current_track?: {
+          id?: string | null;
+          uri?: string;
+          name?: string;
+          duration_ms?: number;
+          artists?: Array<{ name?: string; uri?: string }>;
+          album?: {
+            uri?: string;
+            name?: string;
+            images?: Array<{ url?: string }>;
+          };
+        } | null;
+      }
+    | undefined;
+
+  const rawTrack = trackWindow?.current_track;
+  let track: SpotifyTrack | null = null;
+  if (rawTrack && rawTrack.name) {
+    const id = rawTrack.id || extractIdFromUri(rawTrack.uri) || '';
+    if (id) {
+      const artistsList = (rawTrack.artists || [])
+        .map((a) => a.name)
+        .filter((n): n is string => Boolean(n));
+      const primaryArtistObj = rawTrack.artists?.[0];
+      track = {
+        id,
+        name: rawTrack.name,
+        artists: artistsList.join(', ') || 'Unknown Artist',
+        primaryArtist: primaryArtistObj?.name || 'Unknown Artist',
+        artistId: extractIdFromUri(primaryArtistObj?.uri),
+        albumId: extractIdFromUri(rawTrack.album?.uri),
+        albumName: rawTrack.album?.name || '',
+        albumArtUrl:
+          rawTrack.album?.images?.[1]?.url || rawTrack.album?.images?.[0]?.url || null,
+        durationMs: typeof rawTrack.duration_ms === 'number' ? rawTrack.duration_ms : 0,
+        uri: rawTrack.uri || `spotify:track:${id}`,
+      };
+    }
+  }
+
+  return {
+    isPlaying: !paused,
+    progressMs: position,
+    shuffleState: shuffle,
+    repeatState,
+    track,
+  };
+}
+
 export function startWebPlaybackPlayer(options: {
   getAccessToken: () => Promise<string | null>;
   initialVolume?: number;
   onStatusChange: (status: WebPlaybackStatus) => void;
-  onStateChanged: () => void;
+  onStateChanged: (state: WebPlaybackSdkState | null) => void;
 }): WebPlaybackController {
   let disposed = false;
   let player: SpotifyPlayerInstance | null = null;
@@ -183,9 +260,9 @@ export function startWebPlaybackPlayer(options: {
         });
       });
 
-      instance.addListener('player_state_changed', () => {
+      instance.addListener('player_state_changed', (payload) => {
         if (!disposed) {
-          options.onStateChanged();
+          options.onStateChanged(parseSdkState(payload));
         }
       });
 

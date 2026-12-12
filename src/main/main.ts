@@ -31,9 +31,10 @@ function getTargetWindowSize(): { width: number; height: number } {
 function applyWindowSize(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const { width, height } = getTargetWindowSize();
-  mainWindow.setResizable(true);
-  mainWindow.setSize(width, height, false);
-  mainWindow.setResizable(false);
+  const [x, y] = mainWindow.getPosition();
+  mainWindow.setMinimumSize(width, height);
+  mainWindow.setMaximumSize(width, height);
+  mainWindow.setBounds({ x, y, width, height }, false);
 }
 
 function isPositionVisible(x: number, y: number, width: number, height: number): boolean {
@@ -55,7 +56,8 @@ function getAuthStatus(): AuthStatus {
 
 function createWindow(): void {
   settings = loadSettings();
-  const initialSize = WINDOW_SIZES[settings.viewMode];
+  isSettingsOpen = !isAuthenticated();
+  const initialSize = getTargetWindowSize();
 
   const validPosition =
     settings.windowPosition &&
@@ -71,9 +73,15 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: initialSize.width,
     height: initialSize.height,
+    minWidth: initialSize.width,
+    minHeight: initialSize.height,
+    maxWidth: initialSize.width,
+    maxHeight: initialSize.height,
     x: validPosition?.x,
     y: validPosition?.y,
     frame: false,
+    thickFrame: false,
+    roundedCorners: false,
     transparent: true,
     backgroundColor: '#00000000',
     resizable: false,

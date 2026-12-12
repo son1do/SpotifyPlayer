@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Disc3,
+  FolderPlus,
   Heart,
   Laptop,
   LayoutList,
@@ -26,29 +27,46 @@ import {
   SkipForward,
   Smartphone,
   Speaker,
+  User,
   Volume1,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import type {
+  SpotifyAlbum,
+  SpotifyArtist,
   SpotifyDevice,
   SpotifyPlaybackState,
   SpotifyPlaylist,
   SpotifyQueueData,
+  SpotifySearchType,
   SpotifyTrack,
 } from '../../shared/types';
 import type { LyricLine } from '../api/lyricsClient';
 import {
+  addTrackToPlaylist,
+  getAlbumTracks,
+  getArtistTracks,
   getPlaylistTracks,
   getSavedTracks,
-  searchSpotifyTracks,
+  searchSpotify,
   SpotifyApiError,
 } from '../api/spotifyClient';
 import { MarqueeText } from './MarqueeText';
 import { WaveformSeekBar } from './WaveformSeekBar';
 
 type ExplorerTab = 'search' | 'playlists' | 'liked' | 'recent' | 'queue' | 'lyrics';
+
+interface DrilldownState {
+  kind: 'album' | 'artist' | 'playlist';
+  title: string;
+  subtitle?: string;
+  contextUri?: string;
+  tracks: SpotifyTrack[];
+  loading: boolean;
+  error: string | null;
+}
 
 interface ExpandedPlayerProps {
   playback: SpotifyPlaybackState | null;
@@ -102,6 +120,13 @@ interface ExpandedPlayerProps {
   onMinimize: () => void;
   onClose: () => void;
 }
+
+const SEARCH_TYPE_OPTIONS: Array<{ value: SpotifySearchType; label: string }> = [
+  { value: 'track', label: '曲' },
+  { value: 'album', label: 'アルバム' },
+  { value: 'artist', label: 'アーティスト' },
+  { value: 'playlist', label: 'プレイリスト' },
+];
 
 function formatTime(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -177,10 +202,17 @@ export function ExpandedPlayer({
 
   // Search state
   const [query, setQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SpotifyTrack[]>([]);
+  const [searchType, setSearchType] = useState<SpotifySearchType>('track');
+  const [searchTracks, setSearchTracks] = useState<SpotifyTrack[]>([]);
+  const [searchAlbums, setSearchAlbums] = useState<SpotifyAlbum[]>([]);
+  const [searchArtists, setSearchArtists] = useState<SpotifyArtist[]>([]);
+  const [searchPlaylists, setSearchPlaylists] = useState<SpotifyPlaylist[]>([]);
   const [searchHasMore, setSearchHasMore] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+
+  // Unified drill-down view (album / artist / playlist tracks)
+  const [drilldown, setDrilldown] = useState<DrilldownState | null>(null);
 
   // Saved tracks (Liked Songs) state
   const [savedTracks, setSavedTracks] = useState<SpotifyTrack[]>([]);
@@ -188,11 +220,12 @@ export function ExpandedPlayer({
   const [savedError, setSavedError] = useState<string | null>(null);
   const [savedLoaded, setSavedLoaded] = useState(false);
 
-  // Playlist drill-down state
-  const [selectedPlaylist, setSelectedPlaylist] = useState<SpotifyPlaylist | null>(null);
-  const [playlistTracks, setPlaylistTracks] = useState<SpotifyTrack[]>([]);
-  const [playlistTracksLoading, setPlaylistTracksLoading] = useState(false);
-  const [playlistTracksError, setPlaylistTracksError] = useState<string | null>(null);
+  // Add to playlist modal state
+  const [addTargetTrack, setAddTargetTrack] = useState<SpotifyTrack | null>(null);
+  const [addingPlaylistId, setAddingPlaylistId] = useState<string | null>(null);
+  const [addedPlaylistId, setAddedPlaylistId] = useState<string | null>(null);
+  const [addPlaylistError, setAddPlaylistError] = useState<string | null>(null);
+  const [addScopeError, setAddScopeError] = useState(false);
 
   // Queued confirmation feedback
   const [queuedUri, setQueuedUri] = useState<string | null>(null);
@@ -224,41 +257,59 @@ export function ExpandedPlayer({
     }
   }, [activeTab, activeLyricIndex]);
 
-  const runSearch = useCallback(async (q: string, offset = 0, append = false) => {
-    const trimmed = q.trim();
-    if (!trimmed) {
-      setSearchResults([]);
-      setSearchHasMore(false);
+  const runSearch = useCallback(
+    async (q: string, type: SpotifySearchType, offset = 0, append = false) => {
+      const trimmed = q.trim();
+      if (!trimmed) {
+        setSearchTracks([]);
+        setSearchAlbums([]);
+        setSearchArtists([]);
+        setSearchPlaylists([]);
+        setSearchHasMore(false);
+        setSearchError(null);
+        return;
+      }
+      setSearchLoading(true);
       setSearchError(null);
-      return;
-    }
-    setSearchLoading(true);
-    setSearchError(null);
-    try {
-      const res = await searchSpotifyTracks(trimmed, offset);
-      setSearchResults((prev) => (append ? [...prev, ...res.tracks] : res.tracks));
-      setSearchHasMore(res.hasMore);
-    } catch (err) {
-      setSearchError(err instanceof SpotifyApiError ? err.message : '検索に失敗しました');
-    } finally {
-      setSearchLoading(false);
-    }
-  }, []);
+      try {
+        const res = await searchSpotify(trimmed, type, offset);
+        if (type === 'track') {
+          setSearchTracks((prev) => (append ? [...prev, ...res.tracks] : res.tracks));
+        } else if (type === 'album') {
+          setSearchAlbums((prev) => (append ? [...prev, ...res.albums] : res.albums));
+        } else if (type === 'artist') {
+          setSearchArtists((prev) => (append ? [...prev, ...res.artists] : res.artists));
+        } else {
+          setSearchPlaylists((prev) => (append ? [...prev, ...res.playlists] : res.playlists));
+        }
+        setSearchHasMore(res.hasMore);
+      } catch (err) {
+        setSearchError(err instanceof SpotifyApiError ? err.message : '検索に失敗しました');
+      } finally {
+        setSearchLoading(false);
+      }
+    },
+    []
+  );
 
-  // Debounced search on query change
+  // Debounced search on query or searchType change
   useEffect(() => {
     if (!query.trim()) {
-      setSearchResults([]);
+      setSearchTracks([]);
+      setSearchAlbums([]);
+      setSearchArtists([]);
+      setSearchPlaylists([]);
       setSearchHasMore(false);
       setSearchError(null);
       return;
     }
     setActiveTab('search');
+    setDrilldown(null);
     const timer = window.setTimeout(() => {
-      void runSearch(query, 0, false);
+      void runSearch(query, searchType, 0, false);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [query, runSearch]);
+  }, [query, searchType, runSearch]);
 
   const loadSavedTracks = useCallback(async () => {
     setSavedLoading(true);
@@ -274,31 +325,101 @@ export function ExpandedPlayer({
     }
   }, []);
 
+  const openAlbumDrilldown = useCallback(
+    async (albumId: string, albumName: string, albumArtUrl: string | null, albumUri?: string) => {
+      setActiveTab('search');
+      setDrilldown({
+        kind: 'album',
+        title: albumName || 'アルバム',
+        contextUri: albumUri || `spotify:album:${albumId}`,
+        tracks: [],
+        loading: true,
+        error: null,
+      });
+      try {
+        const items = await getAlbumTracks(albumId, albumName, albumArtUrl);
+        setDrilldown((prev) => (prev ? { ...prev, tracks: items, loading: false } : prev));
+      } catch (err) {
+        setDrilldown((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                error: err instanceof SpotifyApiError ? err.message : 'アルバムの曲一覧を取得できませんでした',
+              }
+            : prev
+        );
+      }
+    },
+    []
+  );
+
+  const openArtistDrilldown = useCallback(
+    async (artistId: string | null, artistName: string, artistUri?: string) => {
+      setActiveTab('search');
+      setDrilldown({
+        kind: 'artist',
+        title: artistName,
+        subtitle: 'アーティストの楽曲',
+        contextUri: artistUri,
+        tracks: [],
+        loading: true,
+        error: null,
+      });
+      try {
+        const items = await getArtistTracks(artistId, artistName);
+        setDrilldown((prev) => (prev ? { ...prev, tracks: items, loading: false } : prev));
+      } catch (err) {
+        setDrilldown((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                error: err instanceof SpotifyApiError ? err.message : 'アーティストの楽曲を取得できませんでした',
+              }
+            : prev
+        );
+      }
+    },
+    []
+  );
+
+  const openPlaylistDrilldown = useCallback(async (pl: SpotifyPlaylist, targetTab?: ExplorerTab) => {
+    if (targetTab) setActiveTab(targetTab);
+    setDrilldown({
+      kind: 'playlist',
+      title: pl.name,
+      subtitle: pl.ownerName || undefined,
+      contextUri: pl.uri,
+      tracks: [],
+      loading: true,
+      error: null,
+    });
+    try {
+      const items = await getPlaylistTracks(pl.id);
+      setDrilldown((prev) => (prev ? { ...prev, tracks: items, loading: false } : prev));
+    } catch (err) {
+      setDrilldown((prev) =>
+        prev
+          ? {
+              ...prev,
+              loading: false,
+              error: err instanceof SpotifyApiError ? err.message : 'プレイリストの曲一覧を取得できませんでした',
+            }
+          : prev
+      );
+    }
+  }, []);
+
   const handleSelectTab = (tab: ExplorerTab) => {
     setActiveTab(tab);
+    setDrilldown(null);
     if ((tab === 'playlists' || tab === 'recent') && playlists.length === 0 && recentTracks.length === 0) {
       void onRefreshLibrary();
     } else if (tab === 'liked' && !savedLoaded) {
       void loadSavedTracks();
     } else if (tab === 'queue') {
       void onRefreshQueue();
-    }
-  };
-
-  const handleOpenPlaylist = async (pl: SpotifyPlaylist) => {
-    setSelectedPlaylist(pl);
-    setPlaylistTracks([]);
-    setPlaylistTracksError(null);
-    setPlaylistTracksLoading(true);
-    try {
-      const items = await getPlaylistTracks(pl.id);
-      setPlaylistTracks(items);
-    } catch (err) {
-      setPlaylistTracksError(
-        err instanceof SpotifyApiError ? err.message : 'プレイリストの曲一覧を取得できませんでした'
-      );
-    } finally {
-      setPlaylistTracksLoading(false);
     }
   };
 
@@ -311,6 +432,42 @@ export function ExpandedPlayer({
     }, 1500);
   };
 
+  const handleOpenAddToPlaylist = (e: React.MouseEvent, target: SpotifyTrack) => {
+    e.stopPropagation();
+    setAddTargetTrack(target);
+    setAddedPlaylistId(null);
+    setAddPlaylistError(null);
+    setAddScopeError(false);
+    if (playlists.length === 0) {
+      void onRefreshLibrary();
+    }
+  };
+
+  const handleConfirmAddToPlaylist = async (playlistId: string) => {
+    if (!addTargetTrack || addingPlaylistId) return;
+    setAddingPlaylistId(playlistId);
+    setAddPlaylistError(null);
+    setAddScopeError(false);
+    try {
+      await addTrackToPlaylist(playlistId, addTargetTrack.uri);
+      setAddedPlaylistId(playlistId);
+      window.setTimeout(() => {
+        setAddTargetTrack(null);
+        setAddedPlaylistId(null);
+      }, 850);
+    } catch (err) {
+      if (err instanceof SpotifyApiError && err.status === 403) {
+        setAddScopeError(true);
+      } else {
+        setAddPlaylistError(
+          err instanceof SpotifyApiError ? err.message : 'プレイリストへの追加に失敗しました'
+        );
+      }
+    } finally {
+      setAddingPlaylistId(null);
+    }
+  };
+
   const track = playback?.track ?? null;
   const durationMs = track?.durationMs ?? 0;
   const isPlaying = Boolean(playback?.isPlaying);
@@ -318,6 +475,15 @@ export function ExpandedPlayer({
   const repeatState = playback?.repeatState ?? 'off';
   const VolumeIcon =
     volumePercent === 0 ? VolumeX : volumePercent < 50 ? Volume1 : Volume2;
+
+  const currentSearchCount =
+    searchType === 'track'
+      ? searchTracks.length
+      : searchType === 'album'
+        ? searchAlbums.length
+        : searchType === 'artist'
+          ? searchArtists.length
+          : searchPlaylists.length;
 
   const renderTrackList = (
     items: SpotifyTrack[],
@@ -352,6 +518,15 @@ export function ExpandedPlayer({
             <div className="media-sub">{item.artists}</div>
           </div>
           <span className="exp-track-duration">{formatTime(item.durationMs)}</span>
+          <button
+            type="button"
+            className="icon-btn exp-queue-btn"
+            onClick={(e) => handleOpenAddToPlaylist(e, item)}
+            title="プレイリストに追加"
+            aria-label="プレイリストに追加"
+          >
+            <FolderPlus size={12} />
+          </button>
           <button
             type="button"
             className={`icon-btn exp-queue-btn ${isQueued ? 'is-active' : ''}`}
@@ -475,7 +650,17 @@ export function ExpandedPlayer({
           className="expanded-left"
           onWheel={(e) => onVolumeWheel(e.deltaY)}
         >
-          <div className={`exp-artwork-stage ${isPlaying ? 'is-playing' : 'is-paused'}`}>
+          <button
+            type="button"
+            className={`exp-artwork-stage no-drag ${isPlaying ? 'is-playing' : 'is-paused'} ${track?.albumId ? 'is-jumpable' : ''}`}
+            disabled={!track?.albumId}
+            onClick={() => {
+              if (track?.albumId) {
+                void openAlbumDrilldown(track.albumId, track.albumName, track.albumArtUrl);
+              }
+            }}
+            title={track?.albumId ? `アルバム「${track.albumName}」の収録曲を表示` : undefined}
+          >
             {track?.albumArtUrl && (
               <div
                 className="exp-artwork-glow"
@@ -498,7 +683,7 @@ export function ExpandedPlayer({
                 </div>
               )}
             </div>
-          </div>
+          </button>
 
           <div className="exp-meta-row">
             <div className="track-meta" key={track?.id || 'empty'}>
@@ -506,32 +691,55 @@ export function ExpandedPlayer({
                 text={track ? track.name : '再生中の曲はありません'}
                 className="track-title track-fade"
               />
-              <MarqueeText
-                text={track ? track.artists : '右から曲を検索・選択して再生'}
-                className="track-artist track-fade"
-              />
+              {track ? (
+                <button
+                  type="button"
+                  className="exp-jump-link no-drag"
+                  onClick={() => void openArtistDrilldown(track.artistId, track.primaryArtist)}
+                  title={`${track.primaryArtist} の楽曲を表示`}
+                >
+                  <MarqueeText text={track.artists} className="track-artist track-fade" />
+                </button>
+              ) : (
+                <MarqueeText
+                  text="右から曲を検索・選択して再生"
+                  className="track-artist track-fade"
+                />
+              )}
             </div>
 
-            <button
-              type="button"
-              className={`like-btn no-drag ${isLiked ? 'is-liked' : ''} ${heartBurst ? 'is-bursting' : ''}`}
-              onClick={onToggleLike}
-              disabled={!track || likeBusy}
-              title={isLiked ? 'お気に入りから削除' : 'お気に入りに追加'}
-              aria-label="お気に入りを切り替え"
-            >
-              <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} className="heart-icon" />
-              {heartBurst && (
-                <span className="heart-particles" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              )}
-            </button>
+            <div className="exp-meta-actions no-drag">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={(e) => track && handleOpenAddToPlaylist(e, track)}
+                disabled={!track}
+                title="この曲をプレイリストに追加"
+                aria-label="プレイリストに追加"
+              >
+                <FolderPlus size={14} />
+              </button>
+              <button
+                type="button"
+                className={`like-btn ${isLiked ? 'is-liked' : ''} ${heartBurst ? 'is-bursting' : ''}`}
+                onClick={onToggleLike}
+                disabled={!track || likeBusy}
+                title={isLiked ? 'お気に入りから削除' : 'お気に入りに追加'}
+                aria-label="お気に入りを切り替え"
+              >
+                <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} className="heart-icon" />
+                {heartBurst && (
+                  <span className="heart-particles" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {statusMessage && <div className="status-banner">{statusMessage}</div>}
@@ -633,7 +841,10 @@ export function ExpandedPlayer({
           <button
             type="button"
             className="lyrics-bar is-clickable no-drag"
-            onClick={() => setActiveTab('lyrics')}
+            onClick={() => {
+              setDrilldown(null);
+              setActiveTab('lyrics');
+            }}
             title="右パネルで同期歌詞を見る"
           >
             <div key={currentLyric || 'none'} className="lyric-fade">
@@ -658,7 +869,8 @@ export function ExpandedPlayer({
             onSubmit={(e) => {
               e.preventDefault();
               setActiveTab('search');
-              void runSearch(query, 0, false);
+              setDrilldown(null);
+              void runSearch(query, searchType, 0, false);
             }}
           >
             <Search size={14} className="exp-search-icon" />
@@ -667,14 +879,17 @@ export function ExpandedPlayer({
               className="exp-search-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="曲名・アーティスト名で検索..."
+              placeholder="曲・アルバム・アーティストを検索..."
               spellCheck={false}
             />
             {query && (
               <button
                 type="button"
                 className="icon-btn"
-                onClick={() => setQuery('')}
+                onClick={() => {
+                  setQuery('');
+                  setDrilldown(null);
+                }}
                 title="検索をクリア"
                 aria-label="検索をクリア"
               >
@@ -713,45 +928,96 @@ export function ExpandedPlayer({
                 onClick={() => {
                   if (activeTab === 'queue') void onRefreshQueue();
                   else if (activeTab === 'liked') void loadSavedTracks();
-                  else if (activeTab === 'playlists' && selectedPlaylist) {
-                    void handleOpenPlaylist(selectedPlaylist);
-                  } else {
-                    void onRefreshLibrary();
-                  }
+                  else void onRefreshLibrary();
                 }}
                 title="一覧を更新"
                 aria-label="一覧を更新"
               >
                 <RefreshCw
                   size={12}
-                  className={
-                    queueLoading || libraryLoading || savedLoading || playlistTracksLoading
-                      ? 'spin'
-                      : ''
-                  }
+                  className={queueLoading || libraryLoading || savedLoading ? 'spin' : ''}
                 />
               </button>
             )}
           </div>
 
+          {activeTab === 'search' && !drilldown && (
+            <div className="exp-search-types">
+              {SEARCH_TYPE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`exp-type-chip ${searchType === opt.value ? 'is-selected' : ''}`}
+                  onClick={() => setSearchType(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div
             ref={activeTab === 'lyrics' ? lyricsScrollRef : null}
             className={`panel-scroll exp-scroll ${activeTab === 'lyrics' ? 'lyrics-scroll' : ''}`}
           >
-            {activeTab === 'search' && (
+            {drilldown ? (
+              <>
+                <div className="exp-sub-header">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setDrilldown(null)}
+                    title="戻る"
+                  >
+                    <ArrowLeft size={13} />
+                  </button>
+                  <div className="exp-sub-meta">
+                    <span className="exp-sub-title">{drilldown.title}</span>
+                    {drilldown.subtitle && (
+                      <span className="exp-sub-caption">{drilldown.subtitle}</span>
+                    )}
+                  </div>
+                  {drilldown.contextUri && drilldown.kind !== 'artist' && (
+                    <button
+                      type="button"
+                      className="exp-play-all-btn"
+                      onClick={() => void onPlayContextUri(drilldown.contextUri!)}
+                    >
+                      <Play size={11} fill="currentColor" />
+                      再生
+                    </button>
+                  )}
+                </div>
+
+                {drilldown.error ? (
+                  <div className="panel-empty">{drilldown.error}</div>
+                ) : drilldown.loading ? (
+                  <div className="panel-empty">曲一覧を読み込み中...</div>
+                ) : (
+                  renderTrackList(
+                    drilldown.tracks,
+                    (t) =>
+                      drilldown.contextUri && drilldown.kind !== 'artist'
+                        ? void onPlayContextTrack(drilldown.contextUri, t.uri)
+                        : void onPlayTrackUri(t.uri),
+                    '表示できる曲がありません。'
+                  )
+                )}
+              </>
+            ) : activeTab === 'search' ? (
               <>
                 {searchError ? (
                   <div className="panel-empty">{searchError}</div>
-                ) : searchLoading && searchResults.length === 0 ? (
+                ) : searchLoading && currentSearchCount === 0 ? (
                   <div className="panel-empty">検索中...</div>
                 ) : !query.trim() ? (
                   <div className="panel-empty">
-                    上の検索バーに曲名やアーティスト名を入力して、その場で再生・キュー追加できます。
+                    検索バーから曲・アルバム・アーティスト・プレイリストを検索できます。左のジャケットやアーティスト名をクリックしても展開できます。
                   </div>
-                ) : (
+                ) : searchType === 'track' ? (
                   <>
                     {renderTrackList(
-                      searchResults,
+                      searchTracks,
                       (t) => void onPlayTrackUri(t.uri),
                       '一致する曲が見つかりませんでした。'
                     )}
@@ -760,7 +1026,117 @@ export function ExpandedPlayer({
                         type="button"
                         className="exp-load-more-btn"
                         disabled={searchLoading}
-                        onClick={() => void runSearch(query, searchResults.length, true)}
+                        onClick={() => void runSearch(query, 'track', searchTracks.length, true)}
+                      >
+                        {searchLoading ? '読み込み中...' : 'さらに読み込む'}
+                      </button>
+                    )}
+                  </>
+                ) : searchType === 'album' ? (
+                  searchAlbums.length === 0 ? (
+                    <div className="panel-empty">一致するアルバムが見つかりませんでした。</div>
+                  ) : (
+                    <>
+                      {searchAlbums.map((al) => (
+                        <button
+                          key={al.id}
+                          type="button"
+                          className="media-row is-clickable"
+                          onClick={() =>
+                            void openAlbumDrilldown(al.id, al.name, al.imageUrl, al.uri)
+                          }
+                        >
+                          <div className="media-thumb">
+                            {al.imageUrl ? <img src={al.imageUrl} alt="" /> : <Disc3 size={14} />}
+                          </div>
+                          <div className="media-info">
+                            <div className="media-title">{al.name}</div>
+                            <div className="media-sub">
+                              {al.artists}
+                              {al.totalTracks !== null ? `・${al.totalTracks}曲` : ''}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                      {searchHasMore && (
+                        <button
+                          type="button"
+                          className="exp-load-more-btn"
+                          disabled={searchLoading}
+                          onClick={() => void runSearch(query, 'album', searchAlbums.length, true)}
+                        >
+                          {searchLoading ? '読み込み中...' : 'さらに読み込む'}
+                        </button>
+                      )}
+                    </>
+                  )
+                ) : searchType === 'artist' ? (
+                  searchArtists.length === 0 ? (
+                    <div className="panel-empty">一致するアーティストが見つかりませんでした。</div>
+                  ) : (
+                    <>
+                      {searchArtists.map((ar) => (
+                        <button
+                          key={ar.id}
+                          type="button"
+                          className="media-row is-clickable"
+                          onClick={() => void openArtistDrilldown(ar.id, ar.name, ar.uri)}
+                        >
+                          <div className="media-thumb is-round">
+                            {ar.imageUrl ? <img src={ar.imageUrl} alt="" /> : <User size={14} />}
+                          </div>
+                          <div className="media-info">
+                            <div className="media-title">{ar.name}</div>
+                            <div className="media-sub">
+                              {ar.genres.length > 0 ? ar.genres.join(' / ') : 'アーティスト'}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                      {searchHasMore && (
+                        <button
+                          type="button"
+                          className="exp-load-more-btn"
+                          disabled={searchLoading}
+                          onClick={() => void runSearch(query, 'artist', searchArtists.length, true)}
+                        >
+                          {searchLoading ? '読み込み中...' : 'さらに読み込む'}
+                        </button>
+                      )}
+                    </>
+                  )
+                ) : searchPlaylists.length === 0 ? (
+                  <div className="panel-empty">一致するプレイリストが見つかりませんでした。</div>
+                ) : (
+                  <>
+                    {searchPlaylists.map((pl) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        className="media-row is-clickable"
+                        onClick={() => void openPlaylistDrilldown(pl)}
+                      >
+                        <div className="media-thumb">
+                          {pl.imageUrl ? <img src={pl.imageUrl} alt="" /> : <Music2 size={14} />}
+                        </div>
+                        <div className="media-info">
+                          <div className="media-title">{pl.name}</div>
+                          <div className="media-sub">
+                            {pl.trackCount !== null ? `${pl.trackCount}曲` : ''}
+                            {pl.trackCount !== null && pl.ownerName ? '・' : ''}
+                            {pl.ownerName}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                    {searchHasMore && (
+                      <button
+                        type="button"
+                        className="exp-load-more-btn"
+                        disabled={searchLoading}
+                        onClick={() =>
+                          void runSearch(query, 'playlist', searchPlaylists.length, true)
+                        }
                       >
                         {searchLoading ? '読み込み中...' : 'さらに読み込む'}
                       </button>
@@ -768,9 +1144,7 @@ export function ExpandedPlayer({
                   </>
                 )}
               </>
-            )}
-
-            {activeTab === 'playlists' && (
+            ) : activeTab === 'playlists' ? (
               <>
                 {libraryScopeError ? (
                   <div className="panel-empty">
@@ -779,39 +1153,6 @@ export function ExpandedPlayer({
                       設定を開く
                     </button>
                   </div>
-                ) : selectedPlaylist ? (
-                  <>
-                    <div className="exp-sub-header">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={() => setSelectedPlaylist(null)}
-                        title="プレイリスト一覧に戻る"
-                      >
-                        <ArrowLeft size={13} />
-                      </button>
-                      <span className="exp-sub-title">{selectedPlaylist.name}</span>
-                      <button
-                        type="button"
-                        className="exp-play-all-btn"
-                        onClick={() => void onPlayContextUri(selectedPlaylist.uri)}
-                      >
-                        <Play size={11} fill="currentColor" />
-                        再生
-                      </button>
-                    </div>
-                    {playlistTracksError ? (
-                      <div className="panel-empty">{playlistTracksError}</div>
-                    ) : playlistTracksLoading ? (
-                      <div className="panel-empty">曲一覧を読み込み中...</div>
-                    ) : (
-                      renderTrackList(
-                        playlistTracks,
-                        (t) => void onPlayContextTrack(selectedPlaylist.uri, t.uri),
-                        'このプレイリストに曲はありません。'
-                      )
-                    )}
-                  </>
                 ) : libraryLoading && playlists.length === 0 ? (
                   <div className="panel-empty">プレイリストを読み込み中...</div>
                 ) : playlists.length === 0 ? (
@@ -822,7 +1163,7 @@ export function ExpandedPlayer({
                       key={pl.id}
                       type="button"
                       className="media-row is-clickable"
-                      onClick={() => void handleOpenPlaylist(pl)}
+                      onClick={() => void openPlaylistDrilldown(pl)}
                     >
                       <div className="media-thumb">
                         {pl.imageUrl ? <img src={pl.imageUrl} alt="" /> : <Music2 size={14} />}
@@ -839,9 +1180,7 @@ export function ExpandedPlayer({
                   ))
                 )}
               </>
-            )}
-
-            {activeTab === 'liked' && (
+            ) : activeTab === 'liked' ? (
               <>
                 {savedError ? (
                   <div className="panel-empty">{savedError}</div>
@@ -855,9 +1194,7 @@ export function ExpandedPlayer({
                   )
                 )}
               </>
-            )}
-
-            {activeTab === 'recent' && (
+            ) : activeTab === 'recent' ? (
               <>
                 {libraryScopeError ? (
                   <div className="panel-empty">
@@ -876,9 +1213,7 @@ export function ExpandedPlayer({
                   )
                 )}
               </>
-            )}
-
-            {activeTab === 'queue' && (
+            ) : activeTab === 'queue' ? (
               <>
                 {queueLoading && !queueData ? (
                   <div className="panel-empty">キューを読み込み中...</div>
@@ -917,9 +1252,7 @@ export function ExpandedPlayer({
                   </>
                 )}
               </>
-            )}
-
-            {activeTab === 'lyrics' && (
+            ) : (
               <>
                 {lyricsLoading ? (
                   <div className="panel-empty">歌詞を読み込み中...</div>
@@ -957,6 +1290,80 @@ export function ExpandedPlayer({
         </div>
       </div>
 
+      {/* Add to Playlist Modal */}
+      {addTargetTrack && (
+        <div className="panel-overlay no-drag" onClick={() => setAddTargetTrack(null)}>
+          <div className="panel-sheet exp-device-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="panel-header">
+              <span className="exp-modal-title" title={addTargetTrack.name}>
+                プレイリストに追加: {addTargetTrack.name}
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setAddTargetTrack(null)}
+                title="閉じる"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <div className="panel-scroll">
+              {addScopeError ? (
+                <div className="panel-empty">
+                  <p>
+                    プレイリストへの追加には新しい権限が必要です。設定から一度ログアウトして再ログインしてください。
+                  </p>
+                  <button
+                    type="button"
+                    className="relogin-hint-btn"
+                    onClick={() => {
+                      setAddTargetTrack(null);
+                      onOpenSettings();
+                    }}
+                  >
+                    設定を開く
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {addPlaylistError && <div className="error-box">{addPlaylistError}</div>}
+                  {libraryLoading && playlists.length === 0 ? (
+                    <div className="panel-empty">プレイリストを読み込み中...</div>
+                  ) : playlists.length === 0 ? (
+                    <div className="panel-empty">追加できるプレイリストがありません。</div>
+                  ) : (
+                    playlists.map((pl) => {
+                      const isAdded = addedPlaylistId === pl.id;
+                      const isBusy = addingPlaylistId === pl.id;
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          className={`device-item ${isAdded ? 'is-active' : ''}`}
+                          disabled={Boolean(addingPlaylistId)}
+                          onClick={() => void handleConfirmAddToPlaylist(pl.id)}
+                        >
+                          <div className="media-thumb exp-mini-thumb">
+                            {pl.imageUrl ? <img src={pl.imageUrl} alt="" /> : <Music2 size={12} />}
+                          </div>
+                          <span className="device-item-name">{pl.name}</span>
+                          {isAdded ? (
+                            <Check size={13} className="device-check" />
+                          ) : isBusy ? (
+                            <RefreshCw size={12} className="spin" />
+                          ) : null}
+                        </button>
+                      );
+                    })
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Device Switcher Modal */}
       {devicesOpen && (
         <div className="panel-overlay no-drag" onClick={() => setDevicesOpen(false)}>
           <div className="panel-sheet exp-device-sheet" onClick={(e) => e.stopPropagation()}>

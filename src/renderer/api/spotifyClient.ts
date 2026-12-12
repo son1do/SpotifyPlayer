@@ -1,4 +1,10 @@
-import type { SpotifyDevice, SpotifyPlaybackState } from '../../shared/types';
+import type {
+  SpotifyDevice,
+  SpotifyPlaybackState,
+  SpotifyPlaylist,
+  SpotifyQueueData,
+  SpotifyTrack,
+} from '../../shared/types';
 
 const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
 
@@ -78,6 +84,33 @@ async function requestSpotify<T>(
   return (await response.json()) as T;
 }
 
+interface RawTrackItem {
+  type?: string;
+  id?: string;
+  name?: string;
+  duration_ms?: number;
+  uri?: string;
+  artists?: Array<{ name: string }>;
+  album?: {
+    name?: string;
+    images?: Array<{ url: string; width: number; height: number }>;
+  };
+}
+
+function mapRawTrack(item?: RawTrackItem | null): SpotifyTrack | null {
+  if (!item || !item.id || !item.name) return null;
+  return {
+    id: item.id,
+    name: item.name,
+    artists: item.artists?.map((a) => a.name).join(', ') || 'Unknown Artist',
+    albumName: item.album?.name || '',
+    albumArtUrl:
+      item.album?.images?.[1]?.url || item.album?.images?.[0]?.url || null,
+    durationMs: item.duration_ms || 0,
+    uri: item.uri || '',
+  };
+}
+
 interface RawPlaybackResponse {
   is_playing: boolean;
   progress_ms: number | null;
@@ -89,38 +122,14 @@ interface RawPlaybackResponse {
     volume_percent?: number | null;
     supports_volume?: boolean;
   };
-  item?: {
-    type?: string;
-    id?: string;
-    name?: string;
-    duration_ms?: number;
-    uri?: string;
-    artists?: Array<{ name: string }>;
-    album?: {
-      name?: string;
-      images?: Array<{ url: string; width: number; height: number }>;
-    };
-  } | null;
+  item?: RawTrackItem | null;
 }
 
 export async function getPlaybackState(): Promise<SpotifyPlaybackState | null> {
   const data = await requestSpotify<RawPlaybackResponse>('/me/player');
   if (!data) return null;
 
-  const item = data.item;
-  const track =
-    item && item.id && item.name
-      ? {
-          id: item.id,
-          name: item.name,
-          artists: item.artists?.map((a) => a.name).join(', ') || 'Unknown Artist',
-          albumName: item.album?.name || '',
-          albumArtUrl:
-            item.album?.images?.[1]?.url || item.album?.images?.[0]?.url || null,
-          durationMs: item.duration_ms || 0,
-          uri: item.uri || '',
-        }
-      : null;
+  const track = mapRawTrack(data.item);
 
   return {
     isPlaying: Boolean(data.is_playing),
@@ -228,4 +237,84 @@ export async function transferPlayback(deviceId: string, play = true): Promise<v
       play,
     }),
   });
+}
+
+export async function playTrackUri(uri: string): Promise<void> {
+  await requestSpotify('/me/player/play', {
+    method: 'PUT',
+    body: JSON.stringify({ uris: [uri] }),
+  });
+}
+
+export async function playContextUri(contextUri: string): Promise<void> {
+  await requestSpotify('/me/player/play', {
+    method: 'PUT',
+    body: JSON.stringify({ context_uri: contextUri }),
+  });
+}
+
+interface RawQueueResponse {
+  currently_playing?: RawTrackItem | null;
+  queue?: RawTrackItem[];
+}
+
+export async function getPlaybackQueue(): Promise<SpotifyQueueData> {
+  const data = await requestSpotify<RawQueueResponse>('/me/player/queue', {}, false);
+  const currentlyPlaying = mapRawTrack(data?.currently_playing);
+  const queue = (data?.queue || [])
+    .map((item) => mapRawTrack(item))
+    .filter((t): t is SpotifyTrack => Boolean(t))
+    .slice(0, 20);
+  return { currentlyPlaying, queue };
+}
+
+interface RawPlaylistsResponse {
+  items?: Array<{
+    id?: string;
+    name?: string;
+    uri?: string;
+    images?: Array<{ url: string }>;
+    tracks?: { total?: number };
+    owner?: { display_name?: string };
+  } | null>;
+}
+
+export async function getUserPlaylists(): Promise<SpotifyPlaylist[]> {
+  const data = await requestSpotify<RawPlaylistsResponse>('/me/playlists?limit=20', {}, false);
+  return (data?.items || [])
+    .filter((item): item is NonNullable<typeof item> & { id: string; name: string; uri: string } =>
+      Boolean(item?.id && item?.name && item?.uri)
+    )
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      uri: item.uri,
+      imageUrl: item.images?.[0]?.url || null,
+      trackCount: item.tracks?.total ?? 0,
+      ownerName: item.owner?.display_name || '',
+    }));
+}
+
+interface RawRecentlyPlayedResponse {
+  items?: Array<{
+    track?: RawTrackItem | null;
+  }>;
+}
+
+export async function getRecentlyPlayed(): Promise<SpotifyTrack[]> {
+  const data = await requestSpotify<RawRecentlyPlayedResponse>(
+    '/me/player/recently-played?limit=20',
+    {},
+    false
+  );
+  const seen = new Set<string>();
+  const tracks: SpotifyTrack[] = [];
+  for (const entry of data?.items || []) {
+    const track = mapRawTrack(entry.track);
+    if (track && !seen.has(track.id)) {
+      seen.add(track.id);
+      tracks.push(track);
+    }
+  }
+  return tracks;
 }

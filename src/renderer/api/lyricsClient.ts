@@ -93,8 +93,8 @@ export async function fetchSyncedLyrics(track: SpotifyTrack): Promise<LyricLine[
   return [];
 }
 
-export function getCurrentLyricLine(lines: LyricLine[], progressMs: number): string | null {
-  if (lines.length === 0) return null;
+export function getCurrentLyricIndex(lines: LyricLine[], progressMs: number): number {
+  if (lines.length === 0) return -1;
   const adjustedMs = progressMs + 200;
   let low = 0;
   let high = lines.length - 1;
@@ -110,5 +110,10 @@ export function getCurrentLyricLine(lines: LyricLine[], progressMs: number): str
     }
   }
 
-  return resultIndex >= 0 ? lines[resultIndex].text : null;
+  return resultIndex;
+}
+
+export function getCurrentLyricLine(lines: LyricLine[], progressMs: number): string | null {
+  const index = getCurrentLyricIndex(lines, progressMs);
+  return index >= 0 ? lines[index].text : null;
 }

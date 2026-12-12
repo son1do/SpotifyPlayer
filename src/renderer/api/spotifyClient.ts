@@ -160,8 +160,9 @@ export async function getPlaybackState(): Promise<SpotifyPlaybackState | null> {
   };
 }
 
-export async function playPlayback(): Promise<void> {
-  await requestSpotify('/me/player/play', { method: 'PUT' });
+export async function playPlayback(deviceId?: string): Promise<void> {
+  const query = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : '';
+  await requestSpotify(`/me/player/play${query}`, { method: 'PUT' });
 }
 
 export async function pausePlayback(): Promise<void> {
@@ -260,22 +261,29 @@ export async function transferPlayback(deviceId: string, play = true): Promise<v
   });
 }
 
-export async function playTrackUri(uri: string): Promise<void> {
-  await requestSpotify('/me/player/play', {
+export async function playTrackUri(uri: string, deviceId?: string): Promise<void> {
+  const query = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : '';
+  await requestSpotify(`/me/player/play${query}`, {
     method: 'PUT',
     body: JSON.stringify({ uris: [uri] }),
   });
 }
 
-export async function playContextUri(contextUri: string): Promise<void> {
-  await requestSpotify('/me/player/play', {
+export async function playContextUri(contextUri: string, deviceId?: string): Promise<void> {
+  const query = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : '';
+  await requestSpotify(`/me/player/play${query}`, {
     method: 'PUT',
     body: JSON.stringify({ context_uri: contextUri }),
   });
 }
 
-export async function playContextTrack(contextUri: string, trackUri: string): Promise<void> {
-  await requestSpotify('/me/player/play', {
+export async function playContextTrack(
+  contextUri: string,
+  trackUri: string,
+  deviceId?: string
+): Promise<void> {
+  const query = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : '';
+  await requestSpotify(`/me/player/play${query}`, {
     method: 'PUT',
     body: JSON.stringify({
       context_uri: contextUri,

@@ -12,13 +12,17 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import type { AuthStatus, ThemeMode, UiScale, UpdateInfo } from '../../shared/types';
+import type { AuthStatus, ThemeMode, UiScale, UpdateInfo, WidevineStatus } from '../../shared/types';
+import type { WebPlaybackStatus } from '../api/webPlaybackSdk';
 
 interface SettingsViewProps {
   clientId: string;
   theme: ThemeMode;
   uiScale: UiScale;
   showLyrics: boolean;
+  enableWebPlayback: boolean;
+  widevineStatus: WidevineStatus;
+  webPlaybackStatus: WebPlaybackStatus;
   authStatus: AuthStatus;
   updateInfo: UpdateInfo | null;
   updateChecking: boolean;
@@ -29,6 +33,8 @@ interface SettingsViewProps {
   onChangeTheme: (theme: ThemeMode) => Promise<void>;
   onChangeUiScale: (scale: UiScale) => Promise<void>;
   onToggleShowLyrics: () => Promise<void>;
+  onToggleWebPlayback: () => Promise<void>;
+  onActivateWebPlayback: () => Promise<void>;
   onCheckUpdates: () => Promise<void>;
   onLogin: (clientId: string) => Promise<void>;
   onLogout: () => Promise<void>;
@@ -54,6 +60,9 @@ export function SettingsView({
   theme,
   uiScale,
   showLyrics,
+  enableWebPlayback,
+  widevineStatus,
+  webPlaybackStatus,
   authStatus,
   updateInfo,
   updateChecking,
@@ -64,6 +73,8 @@ export function SettingsView({
   onChangeTheme,
   onChangeUiScale,
   onToggleShowLyrics,
+  onToggleWebPlayback,
+  onActivateWebPlayback,
   onCheckUpdates,
   onLogin,
   onLogout,
@@ -169,6 +180,44 @@ export function SettingsView({
           >
             <span className="switch-thumb" />
           </button>
+        </div>
+
+        <div className="web-playback-card">
+          <div className="toggle-row">
+            <div className="toggle-info">
+              <span className="field-label">内蔵プレイヤー（単体再生・実験的）</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={enableWebPlayback}
+              className={`switch-btn ${enableWebPlayback ? 'is-on' : ''}`}
+              onClick={() => void onToggleWebPlayback()}
+            >
+              <span className="switch-thumb" />
+            </button>
+          </div>
+          <div className="web-playback-meta">
+            <span className={`web-playback-status is-${webPlaybackStatus.state}`}>
+              {!enableWebPlayback
+                ? '無効（外部Spotifyデバイスを操作）'
+                : webPlaybackStatus.state === 'ready'
+                  ? `接続済み: ${webPlaybackStatus.deviceName}`
+                  : webPlaybackStatus.message || '接続準備中...'}
+            </span>
+            {webPlaybackStatus.deviceId && (
+              <button
+                type="button"
+                className="text-link-btn"
+                onClick={() => void onActivateWebPlayback()}
+              >
+                再生先に切替
+              </button>
+            )}
+          </div>
+          <div className="web-playback-sub">
+            Widevine: {widevineStatus.ready ? '準備完了' : '未準備'} ({widevineStatus.detail})
+          </div>
         </div>
 
         <div className="field-group">

@@ -13,7 +13,13 @@ import type {
   UiScale,
   UpdateInfo,
   ViewMode,
+  WidevineStatus,
 } from '../shared/types';
+import {
+  startWebPlaybackPlayer,
+  type WebPlaybackController,
+  type WebPlaybackStatus,
+} from './api/webPlaybackSdk';
 import {
   fetchSyncedLyrics,
   getCurrentLyricIndex,
@@ -60,6 +66,7 @@ export function App() {
     theme: 'dark',
     uiScale: 1,
     showLyrics: true,
+    enableWebPlayback: true,
   });
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
     authenticated: false,
@@ -100,11 +107,24 @@ export function App() {
   });
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const [widevineStatus, setWidevineStatus] = useState<WidevineStatus>({
+    available: false,
+    ready: false,
+    detail: '確認中...',
+  });
+  const [webPlaybackStatus, setWebPlaybackStatus] = useState<WebPlaybackStatus>({
+    state: 'disabled',
+    deviceId: null,
+    deviceName: 'Spotify Mini Player',
+    message: null,
+  });
 
   const lastNonZeroVolumeRef = useRef(50);
   const volumeTimerRef = useRef<number | null>(null);
   const lastCheckedTrackIdRef = useRef<string | null>(null);
   const rateLimitUntilRef = useRef(0);
+  const webPlaybackControllerRef = useRef<WebPlaybackController | null>(null);
+  const sdkSyncTimerRef = useRef<number | null>(null);
 
   const openSettingsPanel = useCallback((open: boolean) => {
     setSettingsOpen(open);
@@ -118,15 +138,17 @@ export function App() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [loadedSettings, status, ctState] = await Promise.all([
+      const [loadedSettings, status, ctState, wvStatus] = await Promise.all([
         window.electronAPI.getSettings(),
         window.electronAPI.getAuthStatus(),
         window.electronAPI.getClickThrough(),
+        window.electronAPI.getWidevineStatus(),
       ]);
       if (!active) return;
       setSettings(loadedSettings);
       setAuthStatus(status);
       setClickThrough(ctState);
+      setWidevineStatus(wvStatus);
       if (!status.authenticated) {
         setSettingsOpen(true);
         void window.electronAPI.setSettingsOpen(true);
@@ -213,6 +235,52 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [initialized, authStatus.authenticated, refreshPlayback]);
 
+  // Built-in Spotify Web Playback SDK (experimental standalone playback via Castlabs ECS)
+  useEffect(() => {
+    if (!initialized || !authStatus.authenticated || !settings.enableWebPlayback) {
+      webPlaybackControllerRef.current?.disconnect();
+      webPlaybackControllerRef.current = null;
+      setWebPlaybackStatus({
+        state: 'disabled',
+        deviceId: null,
+        deviceName: 'Spotify Mini Player',
+        message: null,
+      });
+      return;
+    }
+
+    const controller = startWebPlaybackPlayer({
+      getAccessToken: () => window.electronAPI.getAccessToken(),
+      initialVolume: volumePercent / 100,
+      onStatusChange: (nextStatus) => {
+        setWebPlaybackStatus(nextStatus);
+        if (nextStatus.state === 'error' && nextStatus.message) {
+          setStatusMessage(nextStatus.message);
+        }
+      },
+      onStateChanged: () => {
+        if (sdkSyncTimerRef.current) {
+          window.clearTimeout(sdkSyncTimerRef.current);
+        }
+        sdkSyncTimerRef.current = window.setTimeout(() => {
+          void refreshPlayback();
+        }, 250);
+      },
+    });
+    webPlaybackControllerRef.current = controller;
+
+    return () => {
+      if (sdkSyncTimerRef.current) {
+        window.clearTimeout(sdkSyncTimerRef.current);
+        sdkSyncTimerRef.current = null;
+      }
+      controller.disconnect();
+      if (webPlaybackControllerRef.current === controller) {
+        webPlaybackControllerRef.current = null;
+      }
+    };
+  }, [initialized, authStatus.authenticated, settings.enableWebPlayback, refreshPlayback]);
+
   useEffect(() => {
     if (!playback?.isPlaying || !playback.track || isSeeking) return;
     const duration = playback.track.durationMs;
@@ -292,16 +360,26 @@ export function App() {
     [refreshPlayback]
   );
 
+  const fallbackDeviceId =
+    !playback?.deviceId && webPlaybackStatus.deviceId ? webPlaybackStatus.deviceId : undefined;
+
   const handleTogglePlay = useCallback(() => {
-    if (!playback) return;
+    webPlaybackControllerRef.current?.activateElement();
+    if (!playback) {
+      if (webPlaybackStatus.deviceId) {
+        const targetId = webPlaybackStatus.deviceId;
+        void runPlaybackAction(() => transferPlayback(targetId, true));
+      }
+      return;
+    }
     const nextIsPlaying = !playback.isPlaying;
     setPlayback((prev) =>
       prev
         ? { ...prev, isPlaying: nextIsPlaying, progressMs: displayProgressMs, fetchedAt: Date.now() }
         : prev
     );
-    void runPlaybackAction(() => (nextIsPlaying ? playPlayback() : pausePlayback()));
-  }, [playback, displayProgressMs, runPlaybackAction]);
+    void runPlaybackAction(() => (nextIsPlaying ? playPlayback(fallbackDeviceId) : pausePlayback()));
+  }, [playback, displayProgressMs, fallbackDeviceId, webPlaybackStatus.deviceId, runPlaybackAction]);
 
   const handlePrevious = useCallback(() => {
     void runPlaybackAction(previousTrack);
@@ -388,23 +466,26 @@ export function App() {
 
   const handlePlayTrackUri = useCallback(
     async (uri: string) => {
-      await runPlaybackAction(() => playTrackUri(uri));
+      webPlaybackControllerRef.current?.activateElement();
+      await runPlaybackAction(() => playTrackUri(uri, fallbackDeviceId));
     },
-    [runPlaybackAction]
+    [fallbackDeviceId, runPlaybackAction]
   );
 
   const handlePlayContextUri = useCallback(
     async (uri: string) => {
-      await runPlaybackAction(() => playContextUri(uri));
+      webPlaybackControllerRef.current?.activateElement();
+      await runPlaybackAction(() => playContextUri(uri, fallbackDeviceId));
     },
-    [runPlaybackAction]
+    [fallbackDeviceId, runPlaybackAction]
   );
 
   const handlePlayContextTrack = useCallback(
     async (contextUri: string, trackUri: string) => {
-      await runPlaybackAction(() => playContextTrack(contextUri, trackUri));
+      webPlaybackControllerRef.current?.activateElement();
+      await runPlaybackAction(() => playContextTrack(contextUri, trackUri, fallbackDeviceId));
     },
-    [runPlaybackAction]
+    [fallbackDeviceId, runPlaybackAction]
   );
 
   const handleAddToQueue = useCallback(
@@ -526,6 +607,17 @@ export function App() {
     setSettings((prev) => ({ ...prev, showLyrics: updated }));
   }, [settings.showLyrics]);
 
+  const handleToggleWebPlayback = useCallback(async () => {
+    const updated = await window.electronAPI.setEnableWebPlayback(!settings.enableWebPlayback);
+    setSettings((prev) => ({ ...prev, enableWebPlayback: updated }));
+  }, [settings.enableWebPlayback]);
+
+  const handleActivateWebPlayback = useCallback(async () => {
+    if (!webPlaybackStatus.deviceId) return;
+    webPlaybackControllerRef.current?.activateElement();
+    await runPlaybackAction(() => transferPlayback(webPlaybackStatus.deviceId!, true));
+  }, [webPlaybackStatus.deviceId, runPlaybackAction]);
+
   const handleSaveClientId = useCallback(async (clientId: string) => {
     const updated = await window.electronAPI.setClientId(clientId);
     setSettings(updated);
@@ -626,6 +718,9 @@ export function App() {
             theme={settings.theme}
             uiScale={settings.uiScale}
             showLyrics={settings.showLyrics}
+            enableWebPlayback={settings.enableWebPlayback}
+            widevineStatus={widevineStatus}
+            webPlaybackStatus={webPlaybackStatus}
             authStatus={authStatus}
             updateInfo={updateInfo}
             updateChecking={updateChecking}
@@ -636,6 +731,8 @@ export function App() {
             onChangeTheme={handleChangeTheme}
             onChangeUiScale={handleChangeUiScale}
             onToggleShowLyrics={handleToggleShowLyrics}
+            onToggleWebPlayback={handleToggleWebPlayback}
+            onActivateWebPlayback={handleActivateWebPlayback}
             onCheckUpdates={handleCheckUpdates}
             onLogin={handleLogin}
             onLogout={handleLogout}

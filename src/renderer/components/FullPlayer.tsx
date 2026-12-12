@@ -37,6 +37,7 @@ import type {
 } from '../../shared/types';
 import type { LyricLine } from '../api/lyricsClient';
 import { MarqueeText } from './MarqueeText';
+import { WaveformSeekBar } from './WaveformSeekBar';
 
 type OverlayPanel = 'none' | 'devices' | 'lyrics' | 'queue' | 'library';
 type LibraryTab = 'playlists' | 'recent';
@@ -154,7 +155,19 @@ export function FullPlayer({
 }: FullPlayerProps) {
   const [activePanel, setActivePanel] = useState<OverlayPanel>('none');
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('playlists');
+  const [heartBurst, setHeartBurst] = useState(false);
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
+  const prevLikedRef = useRef(isLiked);
+
+  useEffect(() => {
+    if (!prevLikedRef.current && isLiked) {
+      setHeartBurst(true);
+      const timer = window.setTimeout(() => setHeartBurst(false), 620);
+      prevLikedRef.current = isLiked;
+      return () => window.clearTimeout(timer);
+    }
+    prevLikedRef.current = isLiked;
+  }, [isLiked]);
 
   const setPanel = (next: OverlayPanel) => {
     setActivePanel(next);
@@ -178,7 +191,7 @@ export function FullPlayer({
 
   const track = playback?.track ?? null;
   const durationMs = track?.durationMs ?? 0;
-  const progressRatio = durationMs > 0 ? Math.min(100, (displayProgressMs / durationMs) * 100) : 0;
+  const isPlaying = Boolean(playback?.isPlaying);
   const supportsVolume = playback?.supportsVolume ?? true;
   const repeatState = playback?.repeatState ?? 'off';
 
@@ -340,20 +353,33 @@ export function FullPlayer({
       </div>
 
       <div className="track-row drag-region">
-        <div className="artwork-box">
-          {track?.albumArtUrl ? (
-            <img
-              key={track.id}
-              src={track.albumArtUrl}
-              alt={track.albumName}
-              className="artwork-img artwork-fade"
-              draggable={false}
+        <div className={`artwork-stage ${isPlaying ? 'is-playing' : 'is-paused'}`}>
+          {track?.albumArtUrl && (
+            <div
+              className="artwork-glow"
+              style={{ backgroundImage: `url(${track.albumArtUrl})` }}
+              aria-hidden="true"
             />
-          ) : (
-            <div className="artwork-placeholder">
-              <Music2 size={24} />
-            </div>
           )}
+          <div className={`vinyl-disc ${isPlaying ? 'is-spinning' : ''}`} aria-hidden="true">
+            <span className="vinyl-grooves" />
+            <span className="vinyl-label" />
+          </div>
+          <div className="artwork-box">
+            {track?.albumArtUrl ? (
+              <img
+                key={track.id}
+                src={track.albumArtUrl}
+                alt={track.albumName}
+                className="artwork-img artwork-fade"
+                draggable={false}
+              />
+            ) : (
+              <div className="artwork-placeholder">
+                <Music2 size={24} />
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="track-meta" key={track?.id || 'empty'}>
@@ -370,34 +396,35 @@ export function FullPlayer({
 
         <button
           type="button"
-          className={`like-btn no-drag ${isLiked ? 'is-liked' : ''}`}
+          className={`like-btn no-drag ${isLiked ? 'is-liked' : ''} ${heartBurst ? 'is-bursting' : ''}`}
           onClick={onToggleLike}
           disabled={!track || likeBusy}
           title={isLiked ? 'お気に入りから削除' : 'お気に入りに追加'}
           aria-label="お気に入りを切り替え"
         >
-          <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} />
+          <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} className="heart-icon" />
+          {heartBurst && (
+            <span className="heart-particles" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
         </button>
       </div>
 
-      <div className="seek-section no-drag">
-        <span className="time-label">{formatTime(displayProgressMs)}</span>
-        <input
-          type="range"
-          className="range-slider seek-slider"
-          min={0}
-          max={Math.max(1, durationMs)}
-          value={Math.min(displayProgressMs, Math.max(1, durationMs))}
-          disabled={!track || durationMs <= 0}
-          style={{ '--range-progress': `${progressRatio}%` } as React.CSSProperties}
-          onPointerDown={onSeekStart}
-          onChange={(e) => onSeekChange(Number(e.target.value))}
-          onPointerUp={(e) => onSeekCommit(Number((e.target as HTMLInputElement).value))}
-          onKeyUp={(e) => onSeekCommit(Number((e.target as HTMLInputElement).value))}
-          aria-label="再生位置"
-        />
-        <span className="time-label">{formatTime(durationMs)}</span>
-      </div>
+      <WaveformSeekBar
+        trackId={track?.id ?? null}
+        progressMs={displayProgressMs}
+        durationMs={durationMs}
+        disabled={!track || durationMs <= 0}
+        onSeekStart={onSeekStart}
+        onSeekChange={onSeekChange}
+        onSeekCommit={onSeekCommit}
+      />
 
       <div className="controls-row no-drag">
         <div className="transport-controls">
@@ -428,14 +455,16 @@ export function FullPlayer({
             className="play-btn"
             onClick={onTogglePlay}
             disabled={!playback}
-            title={playback?.isPlaying ? '一時停止' : '再生'}
-            aria-label={playback?.isPlaying ? '一時停止' : '再生'}
+            title={isPlaying ? '一時停止' : '再生'}
+            aria-label={isPlaying ? '一時停止' : '再生'}
           >
-            {playback?.isPlaying ? (
-              <Pause size={15} fill="currentColor" />
-            ) : (
-              <Play size={15} fill="currentColor" className="play-icon-offset" />
-            )}
+            <span key={isPlaying ? 'pause' : 'play'} className="icon-morph">
+              {isPlaying ? (
+                <Pause size={15} fill="currentColor" />
+              ) : (
+                <Play size={15} fill="currentColor" className="play-icon-offset" />
+              )}
+            </span>
           </button>
 
           <button

@@ -520,6 +520,11 @@ export function App() {
           '--accent': settings.theme === 'light' ? accentPalette.accentLight : accentPalette.accent,
           '--accent-hover': accentPalette.accentHover,
           '--accent-glow': accentPalette.accentGlow,
+          '--mesh-1': accentPalette.mesh1,
+          '--mesh-2': accentPalette.mesh2,
+          '--mesh-3': accentPalette.mesh3,
+          '--vibrant-bg': accentPalette.vibrantBg,
+          '--vibrant-bg-2': accentPalette.vibrantBg2,
         } as React.CSSProperties)
       : undefined;
 
@@ -528,6 +533,12 @@ export function App() {
       className={`player-shell theme-${settings.theme} mode-${settingsOpen ? 'settings' : settings.viewMode}`}
       style={dynamicStyle}
     >
+      {!settingsOpen && settings.theme !== 'amoled' && (
+        <div
+          className={`aurora-layer ${playback?.isPlaying ? 'is-playing' : ''}`}
+          aria-hidden="true"
+        />
+      )}
       {albumArtUrl && !settingsOpen && settings.theme !== 'amoled' && (
         <div
           className="ambient-backdrop"
@@ -535,6 +546,7 @@ export function App() {
           aria-hidden="true"
         />
       )}
+      <div className="glass-grain" aria-hidden="true" />
 
       <div className="player-content">
         {settingsOpen ? (

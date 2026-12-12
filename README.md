@@ -115,7 +115,7 @@ Spotify Web Playback SDK で単体再生を行う場合、Spotify の DRM ライ
    ```powershell
    npm run evs:sign:dev
    ```
-3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterSign` フック）が自動的に VMP 署名を適用します。CI 等で環境変数から認証する場合は `EVS_ACCOUNT_NAME` と `EVS_PASSWD` を設定してください（署名をスキップしたい場合は `SKIP_EVS_SIGN=1`）。
+3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterPack` フック）が自動的に VMP 署名を適用します。CI 等で環境変数から認証する場合は `EVS_ACCOUNT_NAME` と `EVS_PASSWD` を設定してください（署名をスキップしたい場合は `SKIP_EVS_SIGN=1`）。
 
 ### GitHub Releases 自動公開
 

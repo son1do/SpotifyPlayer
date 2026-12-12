@@ -10,7 +10,7 @@ function findPythonCommand() {
   return null;
 }
 
-exports.default = async function afterSign(context) {
+exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== 'win32') {
     return;
   }

@@ -41,11 +41,34 @@ export interface SpotifyTrack {
   id: string;
   name: string;
   artists: string;
+  primaryArtist: string;
+  artistId: string | null;
+  albumId: string | null;
   albumName: string;
   albumArtUrl: string | null;
   durationMs: number;
   uri: string;
 }
+
+export interface SpotifyAlbum {
+  id: string;
+  name: string;
+  artists: string;
+  imageUrl: string | null;
+  totalTracks: number | null;
+  releaseDate: string;
+  uri: string;
+}
+
+export interface SpotifyArtist {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  genres: string[];
+  uri: string;
+}
+
+export type SpotifySearchType = 'track' | 'album' | 'artist' | 'playlist';
 
 export interface SpotifyDevice {
   id: string;

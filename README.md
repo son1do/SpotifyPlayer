@@ -81,6 +81,15 @@ npm run dist:win:all
 - `Spotify Mini Player-<version>-portable.exe`（インストール不要の単体実行版）
 - `Spotify Mini Player-<version>-setup.exe`（スタートメニュー／デスクトップショートカット作成対応インストーラー）
 
+### GitHub Releases 自動公開
+
+`.github/workflows/release.yml` により、`v*` 形式のタグを push すると GitHub Actions が Windows ランナー上で自動ビルドし、ポータブル版・インストーラー版の両 `.exe` を GitHub Releases に公開します。
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
 ## 環境変数（任意）
 
 Client ID はアプリ内の設定画面から直接入力・保存できます。事前に固定したい場合は `.env.example` を `.env` にコピーして設定することも可能です。

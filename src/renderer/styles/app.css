@@ -1096,8 +1096,10 @@ body,
 }
 
 .lyrics-scroll {
+  position: relative;
   gap: 5px;
   padding: 22px 6px;
+  overflow-x: hidden;
   mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
 }
@@ -1117,13 +1119,11 @@ body,
   line-height: 1.45;
   text-align: left;
   cursor: pointer;
-  transform-origin: left center;
   transition:
     background 140ms ease,
     color 160ms ease,
     opacity 220ms ease,
-    filter 220ms ease,
-    transform 220ms ease;
+    filter 220ms ease;
 }
 
 .lyric-line-btn.is-near {
@@ -1149,7 +1149,6 @@ body,
   font-weight: 700;
   opacity: 1;
   filter: none;
-  transform: scale(1.015);
 }
 
 .lyric-time {

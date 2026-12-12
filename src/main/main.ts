@@ -46,9 +46,11 @@ function applyWindowSize(): void {
   const { width, height } = getTargetWindowSize();
   const [x, y] = mainWindow.getPosition();
   mainWindow.webContents.setZoomFactor(settings.uiScale || 1);
+  mainWindow.setMinimumSize(0, 0);
+  mainWindow.setMaximumSize(9999, 9999);
+  mainWindow.setBounds({ x, y, width, height }, false);
   mainWindow.setMinimumSize(width, height);
   mainWindow.setMaximumSize(width, height);
-  mainWindow.setBounds({ x, y, width, height }, false);
 }
 
 function isPositionVisible(x: number, y: number, width: number, height: number): boolean {

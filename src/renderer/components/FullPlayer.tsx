@@ -159,6 +159,7 @@ export function FullPlayer({
   const [activePanel, setActivePanel] = useState<OverlayPanel>('none');
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('playlists');
   const [heartBurst, setHeartBurst] = useState(false);
+  const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
   const prevLikedRef = useRef(isLiked);
 
@@ -184,9 +185,13 @@ export function FullPlayer({
   }, [onOverlayChange]);
 
   useEffect(() => {
-    if (activePanel === 'lyrics' && activeLyricRef.current) {
-      activeLyricRef.current.scrollIntoView({
-        block: 'center',
+    const container = lyricsScrollRef.current;
+    const item = activeLyricRef.current;
+    if (activePanel === 'lyrics' && container && item) {
+      const targetTop =
+        item.offsetTop - container.clientHeight / 2 + item.clientHeight / 2;
+      container.scrollTo({
+        top: Math.max(0, targetTop),
         behavior: 'smooth',
       });
     }
@@ -626,7 +631,7 @@ export function FullPlayer({
                     <X size={12} />
                   </button>
                 </div>
-                <div className="panel-scroll lyrics-scroll">
+                <div ref={lyricsScrollRef} className="panel-scroll lyrics-scroll">
                   {lyricsLoading ? (
                     <div className="panel-empty">歌詞を読み込み中...</div>
                   ) : lyrics.length === 0 ? (

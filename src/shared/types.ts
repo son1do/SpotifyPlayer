@@ -1,4 +1,5 @@
 export type ViewMode = 'normal' | 'mini';
+export type ThemeMode = 'dark' | 'light' | 'amoled';
 
 export interface WindowPosition {
   x: number;
@@ -9,6 +10,8 @@ export interface AppSettings {
   clientId: string;
   alwaysOnTop: boolean;
   viewMode: ViewMode;
+  theme: ThemeMode;
+  showLyrics: boolean;
   windowPosition?: WindowPosition;
 }
 
@@ -28,10 +31,19 @@ export interface SpotifyTrack {
   uri: string;
 }
 
+export interface SpotifyDevice {
+  id: string;
+  name: string;
+  type: string;
+  isActive: boolean;
+  volumePercent: number | null;
+}
+
 export interface SpotifyPlaybackState {
   isPlaying: boolean;
   progressMs: number;
   volumePercent: number | null;
+  deviceId: string | null;
   deviceName: string | null;
   supportsVolume: boolean;
   shuffleState: boolean;
@@ -45,6 +57,8 @@ export interface ElectronAPI {
   setClientId: (clientId: string) => Promise<AppSettings>;
   setAlwaysOnTop: (value: boolean) => Promise<boolean>;
   setViewMode: (mode: ViewMode) => Promise<ViewMode>;
+  setTheme: (theme: ThemeMode) => Promise<ThemeMode>;
+  setShowLyrics: (show: boolean) => Promise<boolean>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   minimizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;

@@ -13,6 +13,7 @@ export const SPOTIFY_SCOPES = [
 
 export const WINDOW_SIZES = {
   normal: { width: 356, height: 196 },
+  normalLyrics: { width: 356, height: 228 },
   mini: { width: 320, height: 74 },
-  settings: { width: 356, height: 332 },
+  settings: { width: 356, height: 404 },
 } as const;

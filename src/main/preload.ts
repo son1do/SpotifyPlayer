@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppSettings, AuthStatus, ElectronAPI, ViewMode } from '../shared/types';
+import type { AppSettings, AuthStatus, ElectronAPI, ThemeMode, ViewMode } from '../shared/types';
 
 const electronAPI: ElectronAPI = {
   getSettings: () => ipcRenderer.invoke('settings:get') as Promise<AppSettings>,
@@ -9,6 +9,10 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('window:setAlwaysOnTop', value) as Promise<boolean>,
   setViewMode: (mode: ViewMode) =>
     ipcRenderer.invoke('window:setViewMode', mode) as Promise<ViewMode>,
+  setTheme: (theme: ThemeMode) =>
+    ipcRenderer.invoke('settings:setTheme', theme) as Promise<ThemeMode>,
+  setShowLyrics: (show: boolean) =>
+    ipcRenderer.invoke('settings:setShowLyrics', show) as Promise<boolean>,
   setSettingsOpen: (open: boolean) =>
     ipcRenderer.invoke('window:setSettingsOpen', open) as Promise<void>,
   minimizeWindow: () => ipcRenderer.invoke('window:minimize') as Promise<void>,

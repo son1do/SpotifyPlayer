@@ -13,6 +13,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   clientId: '',
   alwaysOnTop: true,
   viewMode: 'normal',
+  theme: 'dark',
+  showLyrics: true,
 };
 
 function getSettingsPath(): string {
@@ -57,6 +59,14 @@ export function loadSettings(): AppSettings {
         clientId: parsed.clientId?.trim() || envClientId,
         alwaysOnTop: typeof parsed.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : DEFAULT_SETTINGS.alwaysOnTop,
         viewMode: parsed.viewMode === 'mini' ? 'mini' : 'normal',
+        theme:
+          parsed.theme === 'light' || parsed.theme === 'amoled'
+            ? parsed.theme
+            : DEFAULT_SETTINGS.theme,
+        showLyrics:
+          typeof parsed.showLyrics === 'boolean'
+            ? parsed.showLyrics
+            : DEFAULT_SETTINGS.showLyrics,
         windowPosition:
           parsed.windowPosition &&
           typeof parsed.windowPosition.x === 'number' &&

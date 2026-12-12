@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen, shell } from 'electron';
 import path from 'node:path';
 import { SPOTIFY_REDIRECT_URI, WINDOW_SIZES } from '../shared/constants';
-import type { AppSettings, AuthStatus, ViewMode } from '../shared/types';
+import type { AppSettings, AuthStatus, ThemeMode, ViewMode } from '../shared/types';
 import {
   getValidAccessToken,
   isAuthenticated,
@@ -17,6 +17,8 @@ let settings: AppSettings = {
   clientId: '',
   alwaysOnTop: true,
   viewMode: 'normal',
+  theme: 'dark',
+  showLyrics: true,
 };
 let isSettingsOpen = false;
 let moveSaveTimer: NodeJS.Timeout | null = null;
@@ -24,6 +26,9 @@ let moveSaveTimer: NodeJS.Timeout | null = null;
 function getTargetWindowSize(): { width: number; height: number } {
   if (isSettingsOpen) {
     return WINDOW_SIZES.settings;
+  }
+  if (settings.viewMode === 'normal' && settings.showLyrics) {
+    return WINDOW_SIZES.normalLyrics;
   }
   return WINDOW_SIZES[settings.viewMode];
 }
@@ -79,6 +84,7 @@ function createWindow(): void {
     maxHeight: initialSize.height,
     x: validPosition?.x,
     y: validPosition?.y,
+    icon: path.join(app.getAppPath(), 'build', 'icon.png'),
     frame: false,
     roundedCorners: false,
     transparent: true,
@@ -145,6 +151,22 @@ function registerIpcHandlers(): void {
     saveSettings(settings);
     applyWindowSize();
     return settings.viewMode;
+  });
+
+  ipcMain.handle('settings:setTheme', (_event, theme: ThemeMode) => {
+    settings = {
+      ...settings,
+      theme: theme === 'light' || theme === 'amoled' ? theme : 'dark',
+    };
+    saveSettings(settings);
+    return settings.theme;
+  });
+
+  ipcMain.handle('settings:setShowLyrics', (_event, show: boolean) => {
+    settings = { ...settings, showLyrics: Boolean(show) };
+    saveSettings(settings);
+    applyWindowSize();
+    return settings.showLyrics;
   });
 
   ipcMain.handle('window:setSettingsOpen', (_event, open: boolean) => {

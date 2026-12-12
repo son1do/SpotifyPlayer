@@ -5,7 +5,7 @@
 - 作業・ゲーム中に邪魔にならないSpotify用デスクトップミニプレイヤーを自作した（無料配布）
 -->
 
-> **カバー画像におすすめ**: `docs/screenshots/normal-dark.png`
+![Spotify Mini Player - 通常モード](screenshots/normal-dark.png)
 
 作業中やゲーム中、Spotify で曲をスキップしたり「いいね」したりしたいだけなのに、わざわざ公式アプリやブラウザを切り替えるのって地味にストレスですよね。
 
@@ -17,7 +17,9 @@
 
 ## どんなアプリ？（デモ動画・スクリーンショット）
 
-> **ここに挿入**: `demo/spotify-mini-player-demo.webm`（または `docs/screenshots/normal-dark.png`）
+> ▶ [デモ動画を見る（WebM / 23秒）](../demo/spotify-mini-player-demo.webm)
+
+![3つの表示モードと常駐UX](diagrams/modes-overview.png)
 
 「小さく常駐できる実用性」と「見ていて楽しいビジュアル」の両立を目指しました。
 
@@ -27,7 +29,9 @@
 - **フルブリード・カバーカードモード**: アルバムアートをカード全面に敷き、下部のグラデーション上に操作 UI を重ねるジャケット重視モード
 - **Dynamic Island 風ミニバー**: 普段は極細のカプセル型で邪魔にならず、マウスを乗せると操作ボタンが滑らかに展開
 
-> **ここに挿入**: `docs/screenshots/cover-mode.png` / `docs/screenshots/mini-island.png`
+![フルブリード・カバーカードモード](screenshots/cover-mode.png)
+
+![Dynamic Island風ミニバー](screenshots/mini-island.png)
 
 モニター解像度や好みに合わせて、設定画面から **UI スケール（90% / 100% / 115%）** もワンクリックで切り替えられます。
 
@@ -38,7 +42,7 @@
 - **44 本の波形シークバー**: カーソルを乗せるとその位置の再生時刻がツールチップで追従し、ドラッグで自在にシークできます。
 - **いいねパーティクル**: ハートを押した瞬間に光粒が弾けるマイクロインタラクション付き。
 
-> **ここに挿入**: `docs/screenshots/vibrant-theme.png`
+![Vibrantテーマ（ジャケット連動カラー）](screenshots/vibrant-theme.png)
 
 ### 3. Apple Music 風のフォーカス同期歌詞（クリックでシーク）
 
@@ -46,7 +50,7 @@ LRCLIB（無料・認証不要の同期歌詞 API）と連携し、通常モー�
 
 1 行歌詞バーをクリックすると同期歌詞一覧が展開され、**現在歌っている行をくっきり強調・離れた行をふんわりぼかす** Apple Music 風のフォーカス表示に。任意の歌詞行をクリックすると、**そのフレーズの秒数へ即座にジャンプ**できます。
 
-> **ここに挿入**: `docs/screenshots/lyrics-popup.png`
+![Apple Music風フォーカス同期歌詞ポップアップ](screenshots/lyrics-popup.png)
 
 ### 4. 作業・ゲームを邪魔しない常駐 UX
 
@@ -58,6 +62,8 @@ LRCLIB（無料・認証不要の同期歌詞 API）と連携し、通常モー�
 ---
 
 ## 開発でこだわったポイント・ハマりどころ
+
+![システム構成図](diagrams/architecture.png)
 
 作ってみて特に面白かった技術ポイントも少しだけ共有します。
 

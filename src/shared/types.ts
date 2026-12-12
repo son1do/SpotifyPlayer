@@ -39,6 +39,20 @@ export interface SpotifyDevice {
   volumePercent: number | null;
 }
 
+export interface SpotifyPlaylist {
+  id: string;
+  name: string;
+  uri: string;
+  imageUrl: string | null;
+  trackCount: number;
+  ownerName: string;
+}
+
+export interface SpotifyQueueData {
+  currentlyPlaying: SpotifyTrack | null;
+  queue: SpotifyTrack[];
+}
+
 export interface SpotifyPlaybackState {
   isPlaying: boolean;
   progressMs: number;
@@ -60,6 +74,7 @@ export interface ElectronAPI {
   setTheme: (theme: ThemeMode) => Promise<ThemeMode>;
   setShowLyrics: (show: boolean) => Promise<boolean>;
   setSettingsOpen: (open: boolean) => Promise<void>;
+  setOverlayOpen: (open: boolean) => Promise<void>;
   minimizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;
   getAuthStatus: () => Promise<AuthStatus>;

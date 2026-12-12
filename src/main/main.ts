@@ -21,11 +21,15 @@ let settings: AppSettings = {
   showLyrics: true,
 };
 let isSettingsOpen = false;
+let isOverlayOpen = false;
 let moveSaveTimer: NodeJS.Timeout | null = null;
 
 function getTargetWindowSize(): { width: number; height: number } {
   if (isSettingsOpen) {
     return WINDOW_SIZES.settings;
+  }
+  if (settings.viewMode === 'normal' && isOverlayOpen) {
+    return WINDOW_SIZES.overlay;
   }
   if (settings.viewMode === 'normal' && settings.showLyrics) {
     return WINDOW_SIZES.normalLyrics;
@@ -171,6 +175,14 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('window:setSettingsOpen', (_event, open: boolean) => {
     isSettingsOpen = Boolean(open);
+    if (isSettingsOpen) {
+      isOverlayOpen = false;
+    }
+    applyWindowSize();
+  });
+
+  ipcMain.handle('window:setOverlayOpen', (_event, open: boolean) => {
+    isOverlayOpen = Boolean(open);
     applyWindowSize();
   });
 

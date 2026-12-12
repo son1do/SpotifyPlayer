@@ -15,6 +15,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('settings:setShowLyrics', show) as Promise<boolean>,
   setSettingsOpen: (open: boolean) =>
     ipcRenderer.invoke('window:setSettingsOpen', open) as Promise<void>,
+  setOverlayOpen: (open: boolean) =>
+    ipcRenderer.invoke('window:setOverlayOpen', open) as Promise<void>,
   minimizeWindow: () => ipcRenderer.invoke('window:minimize') as Promise<void>,
   closeWindow: () => ipcRenderer.invoke('window:close') as Promise<void>,
   getAuthStatus: () => ipcRenderer.invoke('auth:status') as Promise<AuthStatus>,

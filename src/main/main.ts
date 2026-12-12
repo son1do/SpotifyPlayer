@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, shell, type Rectangle } from 'electron';
 import path from 'node:path';
 import { SPOTIFY_REDIRECT_URI, WINDOW_SIZES } from '../shared/constants';
 import type { AppSettings, AuthStatus, ViewMode } from '../shared/types';
@@ -28,6 +28,42 @@ function getTargetWindowSize(): { width: number; height: number } {
   return WINDOW_SIZES[settings.viewMode];
 }
 
+function getTargetCornerRadius(): number {
+  if (isSettingsOpen) {
+    return 16;
+  }
+  return settings.viewMode === 'mini' ? 14 : 16;
+}
+
+function buildRoundedShape(width: number, height: number, radius: number): Rectangle[] {
+  const r = Math.min(radius, Math.floor(width / 2), Math.floor(height / 2));
+  const rects: Rectangle[] = [];
+
+  for (let i = 0; i < r; i++) {
+    const dy = r - (i + 0.5);
+    const dx = Math.floor(r - Math.sqrt(Math.max(0, r * r - dy * dy)));
+    const rowWidth = width - dx * 2;
+    if (rowWidth > 0) {
+      rects.push({ x: dx, y: i, width: rowWidth, height: 1 });
+      rects.push({ x: dx, y: height - 1 - i, width: rowWidth, height: 1 });
+    }
+  }
+
+  const middleHeight = height - r * 2;
+  if (middleHeight > 0) {
+    rects.push({ x: 0, y: r, width, height: middleHeight });
+  }
+
+  return rects;
+}
+
+function applyWindowShape(width: number, height: number): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (process.platform === 'win32' || process.platform === 'linux') {
+    mainWindow.setShape(buildRoundedShape(width, height, getTargetCornerRadius()));
+  }
+}
+
 function applyWindowSize(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const { width, height } = getTargetWindowSize();
@@ -35,6 +71,7 @@ function applyWindowSize(): void {
   mainWindow.setMinimumSize(width, height);
   mainWindow.setMaximumSize(width, height);
   mainWindow.setBounds({ x, y, width, height }, false);
+  applyWindowShape(width, height);
 }
 
 function isPositionVisible(x: number, y: number, width: number, height: number): boolean {
@@ -83,7 +120,6 @@ function createWindow(): void {
     thickFrame: false,
     roundedCorners: false,
     transparent: true,
-    backgroundColor: '#00000000',
     resizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -97,6 +133,8 @@ function createWindow(): void {
       sandbox: false,
     },
   });
+
+  applyWindowShape(initialSize.width, initialSize.height);
 
   if (settings.alwaysOnTop) {
     mainWindow.setAlwaysOnTop(true, 'floating');

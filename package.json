@@ -11,9 +11,9 @@
     "build": "npm run build:main && npm run build:renderer",
     "build:main": "tsc -p tsconfig.main.json",
     "build:renderer": "vite build",
-    "dist:win": "npm run build && electron-builder --win portable",
-    "dist:win:installer": "npm run build && electron-builder --win nsis",
-    "dist:win:all": "npm run build && electron-builder --win portable nsis",
+    "dist:win": "npm run build && electron-builder --win portable --publish never",
+    "dist:win:installer": "npm run build && electron-builder --win nsis --publish never",
+    "dist:win:all": "npm run build && electron-builder --win portable nsis --publish never",
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit"
   },

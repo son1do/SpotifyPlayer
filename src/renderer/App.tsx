@@ -9,6 +9,7 @@ import type {
   SpotifyQueueData,
   SpotifyTrack,
   ThemeMode,
+  UiScale,
   ViewMode,
 } from '../shared/types';
 import {
@@ -38,6 +39,7 @@ import {
   SpotifyApiError,
   transferPlayback,
 } from './api/spotifyClient';
+import { CoverPlayer } from './components/CoverPlayer';
 import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
 import { SettingsView } from './components/SettingsView';
@@ -51,6 +53,7 @@ export function App() {
     alwaysOnTop: true,
     viewMode: 'normal',
     theme: 'dark',
+    uiScale: 1,
     showLyrics: true,
   });
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
@@ -213,7 +216,7 @@ export function App() {
   const currentTrack = playback?.track ?? null;
   const currentTrackId = currentTrack?.id ?? null;
   useEffect(() => {
-    if (!settings.showLyrics || settings.viewMode === 'mini' || !currentTrack) {
+    if (!settings.showLyrics || settings.viewMode !== 'normal' || !currentTrack) {
       setLyrics([]);
       setLyricsLoading(false);
       return;
@@ -455,6 +458,11 @@ export function App() {
     setSettings((prev) => ({ ...prev, theme: updated }));
   }, []);
 
+  const handleChangeUiScale = useCallback(async (scale: UiScale) => {
+    const updated = await window.electronAPI.setUiScale(scale);
+    setSettings((prev) => ({ ...prev, uiScale: updated }));
+  }, []);
+
   const handleToggleShowLyrics = useCallback(async () => {
     const updated = await window.electronAPI.setShowLyrics(!settings.showLyrics);
     setSettings((prev) => ({ ...prev, showLyrics: updated }));
@@ -553,6 +561,7 @@ export function App() {
           <SettingsView
             clientId={settings.clientId}
             theme={settings.theme}
+            uiScale={settings.uiScale}
             showLyrics={settings.showLyrics}
             authStatus={authStatus}
             canCloseToPlayer={authStatus.authenticated}
@@ -560,6 +569,7 @@ export function App() {
             errorMessage={authError}
             onSaveClientId={handleSaveClientId}
             onChangeTheme={handleChangeTheme}
+            onChangeUiScale={handleChangeUiScale}
             onToggleShowLyrics={handleToggleShowLyrics}
             onLogin={handleLogin}
             onLogout={handleLogout}
@@ -581,6 +591,25 @@ export function App() {
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onSwitchToNormal={() => void handleChangeViewMode('normal')}
+            onClose={() => void window.electronAPI.closeWindow()}
+          />
+        ) : settings.viewMode === 'cover' ? (
+          <CoverPlayer
+            playback={playback}
+            displayProgressMs={displayProgressMs}
+            isLiked={isLiked}
+            likeBusy={likeBusy}
+            alwaysOnTop={settings.alwaysOnTop}
+            onTogglePlay={handleTogglePlay}
+            onPrevious={handlePrevious}
+            onNext={handleNext}
+            onSeekCommit={handleSeekCommit}
+            onVolumeWheel={handleVolumeWheel}
+            onToggleLike={() => void handleToggleLike()}
+            onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
+            onSwitchToNormal={() => void handleChangeViewMode('normal')}
+            onSwitchToMini={() => void handleChangeViewMode('mini')}
+            onOpenSettings={() => openSettingsPanel(true)}
             onClose={() => void window.electronAPI.closeWindow()}
           />
         ) : (
@@ -626,6 +655,7 @@ export function App() {
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onToggleShowLyrics={() => void handleToggleShowLyrics()}
+            onSwitchToCover={() => void handleChangeViewMode('cover')}
             onSwitchToMini={() => void handleChangeViewMode('mini')}
             onOpenSettings={() => openSettingsPanel(true)}
             onMinimize={() => void window.electronAPI.minimizeWindow()}

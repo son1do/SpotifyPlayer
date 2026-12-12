@@ -3,6 +3,7 @@ import {
   Captions,
   Check,
   ChevronDown,
+  Disc3,
   Heart,
   Laptop,
   Library,
@@ -84,6 +85,7 @@ interface FullPlayerProps {
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
   onToggleShowLyrics: () => void;
+  onSwitchToCover: () => void;
   onSwitchToMini: () => void;
   onOpenSettings: () => void;
   onMinimize: () => void;
@@ -148,6 +150,7 @@ export function FullPlayer({
   onToggleLike,
   onToggleAlwaysOnTop,
   onToggleShowLyrics,
+  onSwitchToCover,
   onSwitchToMini,
   onOpenSettings,
   onMinimize,
@@ -306,6 +309,18 @@ export function FullPlayer({
             aria-label="常に最前面を切り替え"
           >
             {alwaysOnTop ? <Pin size={13} /> : <PinOff size={13} />}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => {
+              setPanel('none');
+              onSwitchToCover();
+            }}
+            title="カバーカードモードに切り替え"
+            aria-label="カバーカードモードに切り替え"
+          >
+            <Disc3 size={13} />
           </button>
           <button
             type="button"
@@ -619,12 +634,21 @@ export function FullPlayer({
                   ) : (
                     lyrics.map((line, index) => {
                       const isActive = index === activeLyricIndex;
+                      const distance =
+                        activeLyricIndex >= 0 ? Math.abs(index - activeLyricIndex) : 0;
+                      const focusClass = isActive
+                        ? 'is-active'
+                        : distance === 1
+                          ? 'is-near'
+                          : activeLyricIndex >= 0
+                            ? 'is-far'
+                            : '';
                       return (
                         <button
                           key={`${line.timeMs}-${index}`}
                           ref={isActive ? activeLyricRef : null}
                           type="button"
-                          className={`lyric-line-btn ${isActive ? 'is-active' : ''}`}
+                          className={`lyric-line-btn ${focusClass}`}
                           onClick={() => handleJumpToLyric(line.timeMs)}
                         >
                           <span className="lyric-time">{formatTime(line.timeMs)}</span>

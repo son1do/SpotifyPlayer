@@ -8,11 +8,12 @@ import {
   LogOut,
   X,
 } from 'lucide-react';
-import type { AuthStatus, ThemeMode } from '../../shared/types';
+import type { AuthStatus, ThemeMode, UiScale } from '../../shared/types';
 
 interface SettingsViewProps {
   clientId: string;
   theme: ThemeMode;
+  uiScale: UiScale;
   showLyrics: boolean;
   authStatus: AuthStatus;
   canCloseToPlayer: boolean;
@@ -20,6 +21,7 @@ interface SettingsViewProps {
   errorMessage: string | null;
   onSaveClientId: (clientId: string) => Promise<void>;
   onChangeTheme: (theme: ThemeMode) => Promise<void>;
+  onChangeUiScale: (scale: UiScale) => Promise<void>;
   onToggleShowLyrics: () => Promise<void>;
   onLogin: (clientId: string) => Promise<void>;
   onLogout: () => Promise<void>;
@@ -34,9 +36,16 @@ const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
   { value: 'vibrant', label: 'Vibrant' },
 ];
 
+const SCALE_OPTIONS: Array<{ value: UiScale; label: string }> = [
+  { value: 0.9, label: '小 (90%)' },
+  { value: 1, label: '標準 (100%)' },
+  { value: 1.15, label: '大 (115%)' },
+];
+
 export function SettingsView({
   clientId,
   theme,
+  uiScale,
   showLyrics,
   authStatus,
   canCloseToPlayer,
@@ -44,6 +53,7 @@ export function SettingsView({
   errorMessage,
   onSaveClientId,
   onChangeTheme,
+  onChangeUiScale,
   onToggleShowLyrics,
   onLogin,
   onLogout,
@@ -112,6 +122,22 @@ export function SettingsView({
                 type="button"
                 className={`segment-btn ${theme === option.value ? 'is-selected' : ''}`}
                 onClick={() => void onChangeTheme(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field-group">
+          <span className="field-label">UI スケール</span>
+          <div className="segmented-control cols-3">
+            {SCALE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`segment-btn ${uiScale === option.value ? 'is-selected' : ''}`}
+                onClick={() => void onChangeUiScale(option.value)}
               >
                 {option.label}
               </button>

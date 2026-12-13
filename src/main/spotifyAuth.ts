@@ -18,6 +18,42 @@ let activeAuthServer: http.Server | null = null;
 let activeAuthAbort: (() => void) | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 
+export type AuthErrorCode = 'invalid_grant' | 'invalid_client' | 'network' | 'unknown';
+
+export interface AuthHealthSnapshot {
+  authenticated: boolean;
+  accessTokenExpiresAt: number | null;
+  lastErrorCode: AuthErrorCode | null;
+  lastErrorMessage: string | null;
+}
+
+let lastAuthError: { code: AuthErrorCode; message: string } | null = null;
+
+export function clearAuthError(): void {
+  lastAuthError = null;
+}
+
+export function getAuthHealthSnapshot(): AuthHealthSnapshot {
+  const tokens = loadTokens();
+  return {
+    authenticated: Boolean(tokens?.refreshToken),
+    accessTokenExpiresAt: tokens?.expiresAt ?? null,
+    lastErrorCode: lastAuthError?.code ?? null,
+    lastErrorMessage: lastAuthError?.message ?? null,
+  };
+}
+
+function parseOAuthErrorCode(detail: string): AuthErrorCode {
+  try {
+    const parsed = JSON.parse(detail) as { error?: string };
+    if (parsed.error === 'invalid_client') return 'invalid_client';
+    if (parsed.error === 'invalid_grant') return 'invalid_grant';
+  } catch {
+    // Non-JSON error body
+  }
+  return 'unknown';
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -120,6 +156,14 @@ async function exchangeCodeForTokens(
 
   if (!response.ok) {
     const detail = await response.text();
+    const code = parseOAuthErrorCode(detail);
+    lastAuthError = {
+      code,
+      message:
+        code === 'invalid_client'
+          ? 'Client ID が無効または削除されています'
+          : `認証に失敗しました (${response.status})`,
+    };
     throw new Error(`Spotify token exchange failed (${response.status}): ${detail}`);
   }
 
@@ -128,6 +172,7 @@ async function exchangeCodeForTokens(
     throw new Error('Spotify token response did not include access/refresh tokens');
   }
 
+  lastAuthError = null;
   return {
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
@@ -142,19 +187,37 @@ async function refreshAccessToken(clientId: string, refreshToken: string): Promi
     refresh_token: refreshToken,
   });
 
-  const response = await fetch(SPOTIFY_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
+  let response: Response;
+  try {
+    response = await fetch(SPOTIFY_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+  } catch (err) {
+    lastAuthError = { code: 'network', message: '一時的な通信エラーでトークン更新に失敗しました' };
+    throw err;
+  }
 
   if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    const code = parseOAuthErrorCode(detail);
     if (response.status === 400 || response.status === 401) {
       clearTokens();
+      lastAuthError = {
+        code: code === 'unknown' ? 'invalid_grant' : code,
+        message:
+          code === 'invalid_client'
+            ? 'Client ID が無効または削除されています'
+            : '認証トークンが失効しました（再ログインが必要）',
+      };
+    } else {
+      lastAuthError = { code: 'network', message: `トークン更新エラー (${response.status})` };
     }
     throw new Error(`Spotify token refresh failed (${response.status})`);
   }
 
+  lastAuthError = null;
   const data = (await response.json()) as TokenResponse;
   return {
     accessToken: data.access_token,
@@ -169,6 +232,7 @@ export function isAuthenticated(): boolean {
 }
 
 export function logoutSpotify(): void {
+  lastAuthError = null;
   clearTokens();
 }
 

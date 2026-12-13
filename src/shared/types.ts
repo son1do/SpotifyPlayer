@@ -37,6 +37,24 @@ export interface WidevineStatus {
   detail: string;
 }
 
+export type HealthSeverity = 'ok' | 'warning' | 'error' | 'muted';
+
+export interface CredentialHealthItem {
+  severity: HealthSeverity;
+  label: string;
+  detail: string;
+  daysLeft?: number | null;
+  expiresAt?: string | null;
+}
+
+export interface CredentialHealth {
+  vmp: CredentialHealthItem;
+  auth: CredentialHealthItem;
+  clientId: CredentialHealthItem;
+  hasWarning: boolean;
+  hasError: boolean;
+}
+
 export interface AuthStatus {
   authenticated: boolean;
   hasClientId: boolean;
@@ -147,6 +165,7 @@ export interface ElectronAPI {
   setAutoSwitchWebPlayback: (enabled: boolean) => Promise<boolean>;
   setVolumePercent: (volume: number) => Promise<number>;
   getWidevineStatus: () => Promise<WidevineStatus>;
+  getCredentialHealth: () => Promise<CredentialHealth>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   setOverlayOpen: (open: boolean) => Promise<void>;
   getClickThrough: () => Promise<ClickThroughState>;

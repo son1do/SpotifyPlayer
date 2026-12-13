@@ -1,4 +1,6 @@
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
 
 function findPythonCommand() {
   for (const candidate of ['python', 'python3', 'py']) {
@@ -10,10 +12,34 @@ function findPythonCommand() {
   return null;
 }
 
+function writeVmpMeta(appOutDir, meta) {
+  try {
+    const resourcesDir = path.join(appOutDir, 'resources');
+    if (fs.existsSync(resourcesDir)) {
+      fs.writeFileSync(
+        path.join(resourcesDir, 'vmp-meta.json'),
+        JSON.stringify(meta, null, 2),
+        'utf8'
+      );
+    }
+  } catch (err) {
+    console.warn('[EVS] vmp-meta.json の書き出しに失敗しました:', err.message);
+  }
+}
+
+function parseDaysLeft(output) {
+  const match = /(\d+)\s+days?\s+left/i.exec(output || '');
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 exports.default = async function afterSign(context) {
   if (context.electronPlatformName !== 'win32') {
     return;
   }
+
+  const appOutDir = context.appOutDir;
 
   if (
     process.env.SKIP_EVS_SIGN === '1' ||
@@ -21,6 +47,7 @@ exports.default = async function afterSign(context) {
     process.env.CI === 'true'
   ) {
     console.log('[EVS] CI / SKIP_EVS_SIGN 環境のため VMP 署名をスキップします。');
+    writeVmpMeta(appOutDir, { signed: false, reason: 'skipped-ci' });
     return;
   }
 
@@ -30,6 +57,7 @@ exports.default = async function afterSign(context) {
     const msg = '[EVS] Python が見つからないため VMP 署名をスキップしました。';
     if (requireSign) throw new Error(msg);
     console.warn(msg);
+    writeVmpMeta(appOutDir, { signed: false, reason: 'no-python' });
     return;
   }
 
@@ -41,10 +69,10 @@ exports.default = async function afterSign(context) {
       '[EVS] castlabs-evs がインストールされていないため VMP 署名をスキップしました (python -m pip install --upgrade castlabs-evs)。';
     if (requireSign) throw new Error(msg);
     console.warn(msg);
+    writeVmpMeta(appOutDir, { signed: false, reason: 'no-evs-pkg' });
     return;
   }
 
-  const appOutDir = context.appOutDir;
   const accountName = process.env.EVS_ACCOUNT_NAME?.trim();
   const passwd = process.env.EVS_PASSWD;
 
@@ -59,9 +87,12 @@ exports.default = async function afterSign(context) {
 
   console.log(`[EVS] Windows アプリの VMP 署名を実行します: ${appOutDir}`);
   const result = spawnSync(pythonCmd, args, {
-    stdio: 'inherit',
+    encoding: 'utf8',
     env: process.env,
   });
+
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
 
   if (result.status !== 0) {
     const msg =
@@ -70,8 +101,24 @@ exports.default = async function afterSign(context) {
       throw new Error(msg);
     }
     console.warn(`${msg} 未署名のままビルドを継続します。`);
+    writeVmpMeta(appOutDir, { signed: false, reason: 'sign-failed' });
     return;
   }
+
+  const combinedOutput = `${result.stdout || ''}\n${result.stderr || ''}`;
+  const daysLeft = parseDaysLeft(combinedOutput);
+  const now = new Date();
+  const expiresAt =
+    daysLeft !== null
+      ? new Date(now.getTime() + daysLeft * 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
+  writeVmpMeta(appOutDir, {
+    signed: true,
+    signedAt: now.toISOString(),
+    daysLeftAtSign: daysLeft,
+    expiresAt,
+  });
 
   console.log('[EVS] Windows アプリの VMP 署名が完了しました。');
 };

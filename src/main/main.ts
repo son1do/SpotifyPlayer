@@ -28,11 +28,14 @@ import type {
   WidevineStatus,
 } from '../shared/types';
 import {
+  clearAuthError,
+  getAuthHealthSnapshot,
   getValidAccessToken,
   isAuthenticated,
   logoutSpotify,
   startSpotifyLogin,
 } from './spotifyAuth';
+import { evaluateCredentialHealth, readVmpMeta } from './credentialHealth';
 import { loadSettings, saveSettings } from './store';
 import { applyThumbarButtons } from './thumbar';
 
@@ -470,6 +473,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('settings:setClientId', (_event, clientId: string) => {
     settings = { ...settings, clientId: clientId.trim() };
+    clearAuthError();
     saveSettings(settings);
     return settings;
   });
@@ -573,6 +577,15 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('player:getWidevineStatus', () => widevineStatus);
+
+  ipcMain.handle('credentials:getHealth', () =>
+    evaluateCredentialHealth({
+      isPackaged: app.isPackaged,
+      vmpMeta: app.isPackaged ? readVmpMeta(process.resourcesPath) : null,
+      clientId: settings.clientId,
+      auth: getAuthHealthSnapshot(),
+    })
+  );
 
   ipcMain.handle('window:setSettingsOpen', (_event, open: boolean) => {
     isSettingsOpen = Boolean(open);

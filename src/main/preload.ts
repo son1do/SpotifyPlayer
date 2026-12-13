@@ -4,6 +4,7 @@ import type {
   AuthStatus,
   BackgroundEffect,
   ClickThroughState,
+  CredentialHealth,
   ElectronAPI,
   StartupViewMode,
   ThemeMode,
@@ -41,6 +42,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('settings:setVolumePercent', volume) as Promise<number>,
   getWidevineStatus: () =>
     ipcRenderer.invoke('player:getWidevineStatus') as Promise<WidevineStatus>,
+  getCredentialHealth: () =>
+    ipcRenderer.invoke('credentials:getHealth') as Promise<CredentialHealth>,
   setSettingsOpen: (open: boolean) =>
     ipcRenderer.invoke('window:setSettingsOpen', open) as Promise<void>,
   setOverlayOpen: (open: boolean) =>

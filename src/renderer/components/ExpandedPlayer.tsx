@@ -255,6 +255,33 @@ export function ExpandedPlayer({
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
   const prevLikedRef = useRef(isLiked);
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  const tabBtnRefs = useRef<Partial<Record<ExplorerTab, HTMLButtonElement | null>>>({});
+  const [tabIndicator, setTabIndicator] = useState<{ left: number; width: number }>({
+    left: 0,
+    width: 0,
+  });
+  const [artworkTilt, setArtworkTilt] = useState<{
+    rx: number;
+    ry: number;
+    gx: number;
+    gy: number;
+    active: boolean;
+  }>({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+
+  useEffect(() => {
+    const updateIndicator = () => {
+      const btn = tabBtnRefs.current[activeTab];
+      if (!btn) return;
+      setTabIndicator({ left: btn.offsetLeft, width: btn.offsetWidth });
+    };
+    updateIndicator();
+    const listEl = tabListRef.current;
+    if (!listEl || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateIndicator);
+    observer.observe(listEl);
+    return () => observer.disconnect();
+  }, [activeTab]);
 
   useEffect(() => {
     if (!prevLikedRef.current && isLiked) {
@@ -664,13 +691,17 @@ export function ExpandedPlayer({
         >
           <div className="media-thumb">
             {item.albumArtUrl ? <img src={item.albumArtUrl} alt="" /> : <Music2 size={14} />}
-            {isCurrent && isPlaying && (
+            {isCurrent && isPlaying ? (
               <span className="exp-thumb-eq" aria-hidden="true">
                 <span className="eq-bars is-playing">
                   <i />
                   <i />
                   <i />
                 </span>
+              </span>
+            ) : (
+              <span className="exp-thumb-play" aria-hidden="true">
+                <Play size={12} fill="currentColor" className="play-icon-offset" />
               </span>
             )}
           </div>
@@ -701,6 +732,26 @@ export function ExpandedPlayer({
       );
     });
   };
+
+  const renderSkeletonRows = (count = 6) => (
+    <div className="exp-skeleton-list" aria-hidden="true">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div key={idx} className="exp-skeleton-row">
+          <div className="exp-skeleton-thumb shimmer-block" />
+          <div className="exp-skeleton-lines">
+            <div
+              className="exp-skeleton-line shimmer-block"
+              style={{ width: `${56 + ((idx * 17) % 34)}%` }}
+            />
+            <div
+              className="exp-skeleton-line is-sub shimmer-block"
+              style={{ width: `${34 + ((idx * 13) % 28)}%` }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="expanded-player drag-region">
@@ -800,8 +851,32 @@ export function ExpandedPlayer({
         >
           <button
             type="button"
-            className={`exp-artwork-stage no-drag ${isPlaying ? 'is-playing' : 'is-paused'} ${track?.albumId ? 'is-jumpable' : ''}`}
+            className={`exp-artwork-stage no-drag ${isPlaying ? 'is-playing' : 'is-paused'} ${track?.albumId ? 'is-jumpable' : ''} ${artworkTilt.active ? 'is-tilting' : ''}`}
             disabled={!track?.albumId}
+            style={
+              {
+                '--tilt-x': `${artworkTilt.rx}deg`,
+                '--tilt-y': `${artworkTilt.ry}deg`,
+                '--glare-x': `${artworkTilt.gx}%`,
+                '--glare-y': `${artworkTilt.gy}%`,
+              } as React.CSSProperties
+            }
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) return;
+              const nx = (e.clientX - rect.left) / rect.width;
+              const ny = (e.clientY - rect.top) / rect.height;
+              setArtworkTilt({
+                rx: Number(((0.5 - ny) * 10).toFixed(2)),
+                ry: Number(((nx - 0.5) * 10).toFixed(2)),
+                gx: Math.round(nx * 100),
+                gy: Math.round(ny * 100),
+                active: true,
+              });
+            }}
+            onMouseLeave={() => {
+              setArtworkTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+            }}
             onClick={() => {
               if (track?.albumId) {
                 void openAlbumDrilldown(track.albumId, track.albumName, track.albumArtUrl);
@@ -816,6 +891,10 @@ export function ExpandedPlayer({
                 aria-hidden="true"
               />
             )}
+            <div className={`exp-vinyl-disc ${isPlaying ? 'is-spinning' : ''}`} aria-hidden="true">
+              <span className="vinyl-grooves" />
+              <span className="vinyl-label" />
+            </div>
             <div className="exp-artwork-box">
               {track?.albumArtUrl ? (
                 <img
@@ -830,6 +909,7 @@ export function ExpandedPlayer({
                   <Music2 size={38} />
                 </div>
               )}
+              <span className="exp-artwork-glare" aria-hidden="true" />
             </div>
           </button>
 
@@ -840,14 +920,32 @@ export function ExpandedPlayer({
                 className="track-title track-fade"
               />
               {track ? (
-                <button
-                  type="button"
-                  className="exp-jump-link no-drag"
-                  onClick={() => void openArtistDrilldown(track.artistId, track.primaryArtist)}
-                  title={`${track.primaryArtist} の楽曲を表示`}
-                >
-                  <MarqueeText text={track.artists} className="track-artist track-fade" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="exp-jump-link no-drag"
+                    onClick={() => void openArtistDrilldown(track.artistId, track.primaryArtist)}
+                    title={`${track.primaryArtist} の楽曲を表示`}
+                  >
+                    <MarqueeText text={track.artists} className="track-artist track-fade" />
+                  </button>
+                  {track.albumName && (
+                    <button
+                      type="button"
+                      className="exp-context-chip no-drag"
+                      disabled={!track.albumId}
+                      onClick={() => {
+                        if (track.albumId) {
+                          void openAlbumDrilldown(track.albumId, track.albumName, track.albumArtUrl);
+                        }
+                      }}
+                      title={track.albumName}
+                    >
+                      <Disc3 size={10} />
+                      <span>{track.albumName}</span>
+                    </button>
+                  )}
+                </>
               ) : (
                 <MarqueeText
                   text="右から曲を検索・選択して再生"
@@ -1056,7 +1154,17 @@ export function ExpandedPlayer({
           </form>
 
           <div className="exp-tabs-row">
-            <div className="exp-tabs">
+            <div ref={tabListRef} className="exp-tabs">
+              {tabIndicator.width > 0 && (
+                <span
+                  className="exp-tab-indicator"
+                  style={{
+                    transform: `translateX(${tabIndicator.left}px)`,
+                    width: `${tabIndicator.width}px`,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
               {(
                 [
                   ['search', '検索'],
@@ -1069,6 +1177,9 @@ export function ExpandedPlayer({
               ).map(([key, label]) => (
                 <button
                   key={key}
+                  ref={(el) => {
+                    tabBtnRefs.current[key] = el;
+                  }}
                   type="button"
                   className={`panel-tab ${activeTab === key ? 'is-active' : ''}`}
                   onClick={() => handleSelectTab(key)}
@@ -1119,7 +1230,7 @@ export function ExpandedPlayer({
             className={`panel-scroll exp-scroll ${activeTab === 'lyrics' ? 'lyrics-scroll' : ''}`}
           >
             {drilldown ? (
-              <>
+              <div key={`drill-${drilldown.kind}-${drilldown.title}`} className="exp-view-enter-forward">
                 <div className="exp-sub-header">
                   <button
                     type="button"
@@ -1153,7 +1264,7 @@ export function ExpandedPlayer({
                 {drilldown.error && drilldown.tracks.length === 0 ? (
                   <div className="panel-empty">{drilldown.error}</div>
                 ) : drilldown.loading ? (
-                  <div className="panel-empty">曲一覧を読み込み中...</div>
+                  renderSkeletonRows(6)
                 ) : (
                   <>
                     {renderTrackList(
@@ -1177,13 +1288,13 @@ export function ExpandedPlayer({
                     )}
                   </>
                 )}
-              </>
+              </div>
             ) : activeTab === 'search' ? (
-              <>
+              <div key="tab-search" className="exp-view-enter">
                 {searchError && currentSearchCount === 0 ? (
                   <div className="panel-empty">{searchError}</div>
                 ) : searchLoading && currentSearchCount === 0 ? (
-                  <div className="panel-empty">検索中...</div>
+                  renderSkeletonRows(6)
                 ) : !query.trim() ? (
                   <div className="panel-empty">
                     検索バーから曲・アルバム・アーティスト・プレイリストを検索できます。左のジャケットやアーティスト名をクリックしても展開できます。
@@ -1321,9 +1432,9 @@ export function ExpandedPlayer({
                     )}
                   </>
                 )}
-              </>
+              </div>
             ) : activeTab === 'playlists' ? (
-              <>
+              <div key="tab-playlists" className="exp-view-enter">
                 {libraryScopeError ? (
                   <div className="panel-empty">
                     <p>プレイリストの取得には新しい権限が必要です。設定から一度ログアウトして再ログインしてください。</p>
@@ -1332,7 +1443,7 @@ export function ExpandedPlayer({
                     </button>
                   </div>
                 ) : libraryLoading && playlists.length === 0 ? (
-                  <div className="panel-empty">プレイリストを読み込み中...</div>
+                  renderSkeletonRows(6)
                 ) : playlists.length === 0 ? (
                   <div className="panel-empty">プレイリストがありません。</div>
                 ) : (
@@ -1369,13 +1480,13 @@ export function ExpandedPlayer({
                     )}
                   </>
                 )}
-              </>
+              </div>
             ) : activeTab === 'liked' ? (
-              <>
+              <div key="tab-liked" className="exp-view-enter">
                 {savedError && savedTracks.length === 0 ? (
                   <div className="panel-empty">{savedError}</div>
                 ) : savedLoading && savedTracks.length === 0 ? (
-                  <div className="panel-empty">お気に入りの曲を読み込み中...</div>
+                  renderSkeletonRows(6)
                 ) : (
                   <>
                     {renderTrackList(
@@ -1396,9 +1507,9 @@ export function ExpandedPlayer({
                     )}
                   </>
                 )}
-              </>
+              </div>
             ) : activeTab === 'recent' ? (
-              <>
+              <div key="tab-recent" className="exp-view-enter">
                 {libraryScopeError ? (
                   <div className="panel-empty">
                     <p>再生履歴の取得には新しい権限が必要です。設定から再ログインしてください。</p>
@@ -1407,7 +1518,7 @@ export function ExpandedPlayer({
                     </button>
                   </div>
                 ) : libraryLoading && recentTracks.length === 0 ? (
-                  <div className="panel-empty">最近の曲を読み込み中...</div>
+                  renderSkeletonRows(6)
                 ) : (
                   renderTrackList(
                     recentTracks,
@@ -1415,11 +1526,11 @@ export function ExpandedPlayer({
                     '最近再生した曲がありません。'
                   )
                 )}
-              </>
+              </div>
             ) : activeTab === 'queue' ? (
-              <>
+              <div key="tab-queue" className="exp-view-enter">
                 {queueLoading && !queueData ? (
-                  <div className="panel-empty">キューを読み込み中...</div>
+                  renderSkeletonRows(5)
                 ) : !queueData || (queueData.queue.length === 0 && !queueData.currentlyPlaying) ? (
                   <div className="panel-empty">再生キューがありません。</div>
                 ) : (
@@ -1454,11 +1565,11 @@ export function ExpandedPlayer({
                     )}
                   </>
                 )}
-              </>
+              </div>
             ) : (
-              <>
+              <div key="tab-lyrics" className="exp-view-enter">
                 {lyricsLoading ? (
-                  <div className="panel-empty">歌詞を読み込み中...</div>
+                  renderSkeletonRows(5)
                 ) : lyrics.length === 0 ? (
                   <div className="panel-empty">この曲の同期歌詞は見つかりませんでした。</div>
                 ) : (
@@ -1470,9 +1581,11 @@ export function ExpandedPlayer({
                       ? 'is-active'
                       : distance === 1
                         ? 'is-near'
-                        : activeLyricIndex >= 0
-                          ? 'is-far'
-                          : '';
+                        : distance === 2
+                          ? 'is-mid'
+                          : activeLyricIndex >= 0
+                            ? 'is-far'
+                            : '';
                     return (
                       <button
                         key={`${line.timeMs}-${index}`}
@@ -1487,7 +1600,7 @@ export function ExpandedPlayer({
                     );
                   })
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>

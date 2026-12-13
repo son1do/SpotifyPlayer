@@ -1586,8 +1586,7 @@ body,
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding-right: 12px;
-  border-right: 1px solid var(--border-subtle);
+  padding-right: 4px;
 }
 
 .exp-artwork-stage {
@@ -1698,6 +1697,20 @@ body,
   min-width: 0;
   min-height: 0;
   gap: 8px;
+  padding: 10px 10px 8px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 24px rgba(0, 0, 0, 0.22);
+}
+
+.theme-light .expanded-right {
+  background: rgba(255, 255, 255, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 8px 20px rgba(15, 23, 42, 0.08);
 }
 
 .exp-search-bar {
@@ -1709,11 +1722,12 @@ body,
   border-radius: 10px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
-  transition: border-color 140ms ease;
+  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 160ms ease;
 }
 
 .exp-search-bar:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .exp-search-icon {
@@ -2802,6 +2816,343 @@ body,
 
 .view-mode-mini-close {
   flex-shrink: 0;
+}
+
+/* Waveform hover magnification */
+.wave-bar {
+  transition: height 110ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, filter 140ms ease;
+}
+
+.wave-bar.is-magnified {
+  filter: brightness(1.18);
+}
+
+/* ExpandedPlayer 3D tilt, glare & vinyl disc */
+.exp-artwork-stage {
+  perspective: 680px;
+  transform-style: preserve-3d;
+}
+
+.exp-artwork-box {
+  position: relative;
+  z-index: 2;
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+  will-change: transform;
+}
+
+.exp-artwork-stage.is-tilting .exp-artwork-box {
+  transition: transform 60ms linear, box-shadow 220ms ease;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45);
+}
+
+.exp-artwork-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.06) 36%,
+    transparent 68%
+  );
+  transition: opacity 220ms ease;
+  z-index: 3;
+}
+
+.exp-artwork-stage.is-tilting .exp-artwork-glare {
+  opacity: 1;
+}
+
+.exp-vinyl-disc {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, #111318 0 18%, rgba(255, 255, 255, 0.08) 19% 21%, #16181f 22% 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.exp-vinyl-disc.is-spinning {
+  transform: translate(-18%, -50%);
+  opacity: 0.94;
+}
+
+.exp-vinyl-disc.is-spinning .vinyl-grooves {
+  animation: vinyl-spin 11s linear infinite;
+}
+
+/* Album context glass chip */
+.exp-context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-elevated) 78%, transparent);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.exp-context-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exp-context-chip:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elevated));
+}
+
+.exp-context-chip:disabled {
+  cursor: default;
+}
+
+/* Sliding tab pill indicator */
+.exp-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.exp-tab-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--accent) 36%, transparent);
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.exp-tabs .panel-tab {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+.exp-tabs .panel-tab.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Refined search type chips */
+.exp-type-chip {
+  backdrop-filter: blur(8px);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.exp-type-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+}
+
+.exp-type-chip.is-selected {
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* Scroll edge fade mask */
+.exp-scroll {
+  padding-top: 4px;
+  padding-bottom: 10px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 10px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 10px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+/* Track row hover play overlay & slide-in actions */
+.exp-thumb-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: rgba(9, 11, 16, 0.58);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  pointer-events: none;
+}
+
+.exp-track-row:hover .exp-thumb-play,
+.exp-track-row:focus-visible .exp-thumb-play {
+  opacity: 1;
+}
+
+.exp-track-row .exp-queue-btn {
+  opacity: 0.32;
+  transform: translateX(3px);
+  transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease, color 120ms ease;
+}
+
+.exp-track-row:hover .exp-queue-btn,
+.exp-track-row:focus-within .exp-queue-btn,
+.exp-track-row .exp-queue-btn.is-active {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Cinematic synced lyrics focus gradient */
+.expanded-right .lyric-line-btn {
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, color 160ms ease;
+}
+
+.expanded-right .lyric-line-btn.is-active {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 44%, transparent);
+}
+
+.expanded-right .lyric-line-btn.is-near {
+  opacity: 0.78;
+}
+
+.expanded-right .lyric-line-btn.is-mid {
+  opacity: 0.52;
+}
+
+.expanded-right .lyric-line-btn.is-far {
+  opacity: 0.34;
+}
+
+.expanded-right .lyric-line-btn:hover {
+  opacity: 1;
+}
+
+/* Shimmer skeleton loader */
+.exp-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 2px;
+}
+
+.exp-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: 8px;
+}
+
+.exp-skeleton-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.exp-skeleton-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exp-skeleton-line {
+  height: 10px;
+  border-radius: 999px;
+}
+
+.exp-skeleton-line.is-sub {
+  height: 8px;
+  opacity: 0.7;
+}
+
+.shimmer-block {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 255, 255, 0.13) 50%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  background-size: 220% 100%;
+  animation: exp-shimmer 1.35s ease-in-out infinite;
+}
+
+.theme-light .shimmer-block {
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.06) 0%,
+    rgba(15, 23, 42, 0.14) 50%,
+    rgba(15, 23, 42, 0.06) 100%
+  );
+  background-size: 220% 100%;
+}
+
+@keyframes exp-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Tab & drilldown micro-slide transitions */
+.exp-view-enter {
+  animation: exp-tab-enter 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.exp-view-enter-forward {
+  animation: exp-drill-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes exp-tab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes exp-drill-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .update-info {

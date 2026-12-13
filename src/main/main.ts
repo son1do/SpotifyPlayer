@@ -174,11 +174,20 @@ function getTargetWindowSize(): { width: number; height: number } {
 function applyWindowSize(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const { width, height } = getTargetWindowSize();
-  const [x, y] = mainWindow.getPosition();
+  const currentBounds = mainWindow.getBounds();
+  const { workArea } = screen.getDisplayMatching(currentBounds);
+  const clampedX = Math.max(
+    workArea.x,
+    Math.min(currentBounds.x, workArea.x + workArea.width - width)
+  );
+  const clampedY = Math.max(
+    workArea.y,
+    Math.min(currentBounds.y, workArea.y + workArea.height - height)
+  );
   mainWindow.webContents.setZoomFactor(settings.uiScale || 1);
   mainWindow.setMinimumSize(0, 0);
   mainWindow.setMaximumSize(9999, 9999);
-  mainWindow.setBounds({ x, y, width, height }, false);
+  mainWindow.setBounds({ x: clampedX, y: clampedY, width, height }, false);
   mainWindow.setMinimumSize(width, height);
   mainWindow.setMaximumSize(width, height);
 }
@@ -416,7 +425,7 @@ function registerIpcHandlers(): void {
     settings = { ...settings, alwaysOnTop: Boolean(value) };
     saveSettings(settings);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
+      mainWindow.setAlwaysOnTop(isClickThrough ? true : settings.alwaysOnTop, 'floating');
     }
     return settings.alwaysOnTop;
   });
@@ -481,6 +490,9 @@ function registerIpcHandlers(): void {
     isSettingsOpen = Boolean(open);
     if (isSettingsOpen) {
       isOverlayOpen = false;
+      if (isClickThrough) {
+        applyClickThrough(false);
+      }
     }
     applyWindowSize();
   });

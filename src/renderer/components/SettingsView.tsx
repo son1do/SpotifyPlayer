@@ -12,12 +12,22 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import type { AuthStatus, ThemeMode, UiScale, UpdateInfo, WidevineStatus } from '../../shared/types';
+import type {
+  AuthStatus,
+  BackgroundEffect,
+  StartupViewMode,
+  ThemeMode,
+  UiScale,
+  UpdateInfo,
+  WidevineStatus,
+} from '../../shared/types';
 import type { WebPlaybackStatus } from '../api/webPlaybackSdk';
 
 interface SettingsViewProps {
   clientId: string;
   theme: ThemeMode;
+  backgroundEffect: BackgroundEffect;
+  startupViewMode: StartupViewMode;
   uiScale: UiScale;
   showLyrics: boolean;
   enableWebPlayback: boolean;
@@ -32,6 +42,8 @@ interface SettingsViewProps {
   errorMessage: string | null;
   onSaveClientId: (clientId: string) => Promise<void>;
   onChangeTheme: (theme: ThemeMode) => Promise<void>;
+  onChangeBackgroundEffect: (effect: BackgroundEffect) => Promise<void>;
+  onChangeStartupViewMode: (mode: StartupViewMode) => Promise<void>;
   onChangeUiScale: (scale: UiScale) => Promise<void>;
   onToggleShowLyrics: () => Promise<void>;
   onToggleWebPlayback: () => Promise<void>;
@@ -50,6 +62,20 @@ const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
   { value: 'vibrant', label: 'Vibrant' },
 ];
 
+const BACKGROUND_OPTIONS: Array<{ value: BackgroundEffect; label: string }> = [
+  { value: 'aurora', label: 'オーロラ' },
+  { value: 'cosmic', label: '宇宙' },
+  { value: 'static', label: '静止' },
+];
+
+const STARTUP_MODE_OPTIONS: Array<{ value: StartupViewMode; label: string }> = [
+  { value: 'last', label: '前回' },
+  { value: 'normal', label: '通常' },
+  { value: 'expanded', label: '大画面' },
+  { value: 'cover', label: 'カバー' },
+  { value: 'mini', label: 'ミニ' },
+];
+
 const SCALE_OPTIONS: Array<{ value: UiScale; label: string }> = [
   { value: 0.9, label: '小 (90%)' },
   { value: 1, label: '標準 (100%)' },
@@ -59,6 +85,8 @@ const SCALE_OPTIONS: Array<{ value: UiScale; label: string }> = [
 export function SettingsView({
   clientId,
   theme,
+  backgroundEffect,
+  startupViewMode,
   uiScale,
   showLyrics,
   enableWebPlayback,
@@ -73,6 +101,8 @@ export function SettingsView({
   errorMessage,
   onSaveClientId,
   onChangeTheme,
+  onChangeBackgroundEffect,
+  onChangeStartupViewMode,
   onChangeUiScale,
   onToggleShowLyrics,
   onToggleWebPlayback,
@@ -146,6 +176,38 @@ export function SettingsView({
                 type="button"
                 className={`segment-btn ${theme === option.value ? 'is-selected' : ''}`}
                 onClick={() => void onChangeTheme(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field-group">
+          <span className="field-label">背景演出</span>
+          <div className="segmented-control cols-3">
+            {BACKGROUND_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`segment-btn ${backgroundEffect === option.value ? 'is-selected' : ''}`}
+                onClick={() => void onChangeBackgroundEffect(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field-group">
+          <span className="field-label">起動時の表示モード</span>
+          <div className="segmented-control cols-5">
+            {STARTUP_MODE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`segment-btn ${startupViewMode === option.value ? 'is-selected' : ''}`}
+                onClick={() => void onChangeStartupViewMode(option.value)}
               >
                 {option.label}
               </button>

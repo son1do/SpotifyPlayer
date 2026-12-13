@@ -3,12 +3,14 @@ import { SPOTIFY_REDIRECT_URI } from '../shared/constants';
 import type {
   AppSettings,
   AuthStatus,
+  BackgroundEffect,
   ClickThroughState,
   SpotifyDevice,
   SpotifyPlaybackState,
   SpotifyPlaylist,
   SpotifyQueueData,
   SpotifyTrack,
+  StartupViewMode,
   ThemeMode,
   UiScale,
   UpdateInfo,
@@ -50,6 +52,7 @@ import {
   SpotifyApiError,
   transferPlayback,
 } from './api/spotifyClient';
+import { CosmicBackdrop } from './components/CosmicBackdrop';
 import { CoverPlayer } from './components/CoverPlayer';
 import { ExpandedPlayer } from './components/ExpandedPlayer';
 import { FullPlayer } from './components/FullPlayer';
@@ -66,7 +69,9 @@ export function App() {
     clientId: '',
     alwaysOnTop: true,
     viewMode: 'normal',
+    startupViewMode: 'last',
     theme: 'dark',
+    backgroundEffect: 'aurora',
     uiScale: 1,
     showLyrics: true,
     enableWebPlayback: false,
@@ -126,6 +131,7 @@ export function App() {
     deviceName: 'Spotify Mini Player',
     message: null,
   });
+  const [sdkReconnectNonce, setSdkReconnectNonce] = useState(0);
 
   const lastNonZeroVolumeRef = useRef(50);
   const volumePercentRef = useRef(50);
@@ -141,6 +147,8 @@ export function App() {
   const playbackRef = useRef<SpotifyPlaybackState | null>(null);
   const webPlaybackDeviceIdRef = useRef<string | null>(null);
   const webPlaybackControllerRef = useRef<WebPlaybackController | null>(null);
+  const webPlaybackStatusRef = useRef<WebPlaybackStatus>(webPlaybackStatus);
+  const reconnectTimerRef = useRef<number | null>(null);
 
   const openSettingsPanel = useCallback((open: boolean) => {
     setSettingsOpen(open);
@@ -329,12 +337,14 @@ export function App() {
       webPlaybackControllerRef.current?.disconnect();
       webPlaybackControllerRef.current = null;
       webPlaybackDeviceIdRef.current = null;
-      setWebPlaybackStatus({
+      const disabledStatus: WebPlaybackStatus = {
         state: 'disabled',
         deviceId: null,
         deviceName: 'Spotify Mini Player',
         message: null,
-      });
+      };
+      webPlaybackStatusRef.current = disabledStatus;
+      setWebPlaybackStatus(disabledStatus);
       return;
     }
 
@@ -343,6 +353,7 @@ export function App() {
       initialVolume: volumePercentRef.current / 100,
       onStatusChange: (nextStatus) => {
         webPlaybackDeviceIdRef.current = nextStatus.deviceId;
+        webPlaybackStatusRef.current = nextStatus;
         setWebPlaybackStatus(nextStatus);
         if (nextStatus.state === 'error' && nextStatus.message) {
           setStatusMessage(nextStatus.message);
@@ -389,7 +400,40 @@ export function App() {
       }
       webPlaybackDeviceIdRef.current = null;
     };
-  }, [initialized, authStatus.authenticated, settings.enableWebPlayback]);
+  }, [initialized, authStatus.authenticated, settings.enableWebPlayback, sdkReconnectNonce]);
+
+  // Auto-reconnect on network recovery or OS sleep resume
+  useEffect(() => {
+    if (!initialized || !authStatus.authenticated) return;
+
+    const triggerReconnect = () => {
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        void refreshPlayback();
+        if (settings.enableWebPlayback) {
+          const currentStatus = webPlaybackStatusRef.current;
+          if (currentStatus.state === 'error' || !currentStatus.deviceId) {
+            setSdkReconnectNonce((prev) => prev + 1);
+          }
+        }
+      }, 800);
+    };
+
+    window.addEventListener('online', triggerReconnect);
+    const unsubscribeResumed = window.electronAPI.onSystemResumed(triggerReconnect);
+
+    return () => {
+      window.removeEventListener('online', triggerReconnect);
+      unsubscribeResumed();
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
+  }, [initialized, authStatus.authenticated, settings.enableWebPlayback, refreshPlayback]);
 
   useEffect(() => {
     if (!playback?.isPlaying || !playback.track || isSeeking) return;
@@ -897,9 +941,19 @@ export function App() {
     setSettings((prev) => ({ ...prev, viewMode: updated }));
   }, []);
 
+  const handleChangeStartupViewMode = useCallback(async (mode: StartupViewMode) => {
+    const updated = await window.electronAPI.setStartupViewMode(mode);
+    setSettings((prev) => ({ ...prev, startupViewMode: updated }));
+  }, []);
+
   const handleChangeTheme = useCallback(async (theme: ThemeMode) => {
     const updated = await window.electronAPI.setTheme(theme);
     setSettings((prev) => ({ ...prev, theme: updated }));
+  }, []);
+
+  const handleChangeBackgroundEffect = useCallback(async (effect: BackgroundEffect) => {
+    const updated = await window.electronAPI.setBackgroundEffect(effect);
+    setSettings((prev) => ({ ...prev, backgroundEffect: updated }));
   }, []);
 
   const handleChangeUiScale = useCallback(async (scale: UiScale) => {
@@ -1008,12 +1062,19 @@ export function App() {
           クリック透過中 ・ {clickThrough.shortcut} で解除
         </div>
       )}
-      {!settingsOpen && settings.theme !== 'amoled' && (
-        <div
-          className={`aurora-layer ${playback?.isPlaying ? 'is-playing' : ''}`}
-          aria-hidden="true"
-        />
+      {!settingsOpen && settings.backgroundEffect === 'cosmic' && (
+        <CosmicBackdrop isPlaying={Boolean(playback?.isPlaying)} theme={settings.theme} />
       )}
+      {!settingsOpen &&
+        settings.theme !== 'amoled' &&
+        settings.backgroundEffect !== 'cosmic' && (
+          <div
+            className={`aurora-layer ${
+              settings.backgroundEffect === 'aurora' && playback?.isPlaying ? 'is-playing' : ''
+            }`}
+            aria-hidden="true"
+          />
+        )}
       {albumArtUrl && !settingsOpen && settings.theme !== 'amoled' && (
         <div
           className="ambient-backdrop"
@@ -1028,6 +1089,8 @@ export function App() {
           <SettingsView
             clientId={settings.clientId}
             theme={settings.theme}
+            backgroundEffect={settings.backgroundEffect}
+            startupViewMode={settings.startupViewMode}
             uiScale={settings.uiScale}
             showLyrics={settings.showLyrics}
             enableWebPlayback={settings.enableWebPlayback}
@@ -1042,6 +1105,8 @@ export function App() {
             errorMessage={authError}
             onSaveClientId={handleSaveClientId}
             onChangeTheme={handleChangeTheme}
+            onChangeBackgroundEffect={handleChangeBackgroundEffect}
+            onChangeStartupViewMode={handleChangeStartupViewMode}
             onChangeUiScale={handleChangeUiScale}
             onToggleShowLyrics={handleToggleShowLyrics}
             onToggleWebPlayback={handleToggleWebPlayback}

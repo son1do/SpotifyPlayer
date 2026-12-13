@@ -106,7 +106,7 @@ interface ExpandedPlayerProps {
   onPlayTrackUri: (uri: string) => Promise<void>;
   onPlayContextUri: (uri: string) => Promise<void>;
   onPlayContextTrack: (contextUri: string, trackUri: string) => Promise<void>;
-  onAddToQueue: (uri: string) => Promise<void>;
+  onAddToQueue: (uri: string) => Promise<boolean>;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -561,7 +561,8 @@ export function ExpandedPlayer({
 
   const handleQueueClick = async (e: React.MouseEvent, uri: string) => {
     e.stopPropagation();
-    await onAddToQueue(uri);
+    const ok = await onAddToQueue(uri);
+    if (!ok) return;
     setQueuedUri(uri);
     window.setTimeout(() => {
       setQueuedUri((prev) => (prev === uri ? null : prev));

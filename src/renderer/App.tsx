@@ -452,7 +452,7 @@ export function App() {
     activeLyricIndex >= 0 ? (lyrics[activeLyricIndex]?.text ?? null) : null;
 
   const runPlaybackAction = useCallback(
-    async (action: () => Promise<void>) => {
+    async (action: () => Promise<void>, rollback?: () => void): Promise<boolean> => {
       try {
         setStatusMessage(null);
         await action();
@@ -464,12 +464,15 @@ export function App() {
             void refreshPlayback();
           }, 600);
         }
+        return true;
       } catch (err) {
+        rollback?.();
         if (err instanceof SpotifyApiError) {
           setStatusMessage(err.message);
         } else {
           setStatusMessage('操作に失敗しました');
         }
+        return false;
       }
     },
     [refreshPlayback]
@@ -487,13 +490,24 @@ export function App() {
       }
       return;
     }
+    const prevSnapshot = playback;
     const nextIsPlaying = !playback.isPlaying;
-    setPlayback((prev) =>
-      prev
-        ? { ...prev, isPlaying: nextIsPlaying, progressMs: displayProgressMs, fetchedAt: Date.now() }
-        : prev
+    const optimistic: SpotifyPlaybackState = {
+      ...playback,
+      isPlaying: nextIsPlaying,
+      progressMs: displayProgressMs,
+      fetchedAt: Date.now(),
+    };
+    playbackRef.current = optimistic;
+    setPlayback(optimistic);
+    void runPlaybackAction(
+      () => (nextIsPlaying ? playPlayback(fallbackDeviceId) : pausePlayback()),
+      () => {
+        playbackRef.current = prevSnapshot;
+        setPlayback(prevSnapshot);
+        setDisplayProgressMs(prevSnapshot.progressMs);
+      }
     );
-    void runPlaybackAction(() => (nextIsPlaying ? playPlayback(fallbackDeviceId) : pausePlayback()));
   }, [playback, displayProgressMs, fallbackDeviceId, webPlaybackStatus.deviceId, runPlaybackAction]);
 
   const handlePrevious = useCallback(() => {
@@ -529,21 +543,29 @@ export function App() {
 
   const handleToggleShuffle = useCallback(() => {
     if (!playback) return;
-    const nextShuffle = !playback.shuffleState;
+    const prevShuffle = playback.shuffleState;
+    const nextShuffle = !prevShuffle;
     setPlayback((prev) => (prev ? { ...prev, shuffleState: nextShuffle } : prev));
-    void runPlaybackAction(() => setShuffleState(nextShuffle));
+    void runPlaybackAction(
+      () => setShuffleState(nextShuffle),
+      () => setPlayback((prev) => (prev ? { ...prev, shuffleState: prevShuffle } : prev))
+    );
   }, [playback, runPlaybackAction]);
 
   const handleCycleRepeat = useCallback(() => {
     if (!playback) return;
+    const prevRepeat = playback.repeatState;
     const nextRepeat: 'off' | 'context' | 'track' =
-      playback.repeatState === 'off'
+      prevRepeat === 'off'
         ? 'context'
-        : playback.repeatState === 'context'
+        : prevRepeat === 'context'
           ? 'track'
           : 'off';
     setPlayback((prev) => (prev ? { ...prev, repeatState: nextRepeat } : prev));
-    void runPlaybackAction(() => setRepeatState(nextRepeat));
+    void runPlaybackAction(
+      () => setRepeatState(nextRepeat),
+      () => setPlayback((prev) => (prev ? { ...prev, repeatState: prevRepeat } : prev))
+    );
   }, [playback, runPlaybackAction]);
 
   const handleRefreshDevices = useCallback(async () => {
@@ -656,8 +678,8 @@ export function App() {
   );
 
   const handleAddToQueue = useCallback(
-    async (uri: string) => {
-      await runPlaybackAction(() => addToQueue(uri));
+    async (uri: string): Promise<boolean> => {
+      return runPlaybackAction(() => addToQueue(uri));
     },
     [runPlaybackAction]
   );
@@ -675,12 +697,28 @@ export function App() {
     (ms: number) => {
       isSeekingRef.current = false;
       setIsSeeking(false);
+      const prevProgress = playbackRef.current?.progressMs ?? displayProgressMs;
+      const prevFetchedAt = playbackRef.current?.fetchedAt ?? Date.now();
       setDisplayProgressMs(ms);
       setPlayback((prev) => (prev ? { ...prev, progressMs: ms, fetchedAt: Date.now() } : prev));
-      void runPlaybackAction(() => seekPlayback(ms));
+      void runPlaybackAction(
+        () => seekPlayback(ms),
+        () => {
+          setDisplayProgressMs(prevProgress);
+          setPlayback((prev) =>
+            prev ? { ...prev, progressMs: prevProgress, fetchedAt: prevFetchedAt } : prev
+          );
+        }
+      );
     },
-    [runPlaybackAction]
+    [displayProgressMs, runPlaybackAction]
   );
+
+  // Guard against stuck isSeeking if a player view unmounts mid-drag
+  useEffect(() => {
+    isSeekingRef.current = false;
+    setIsSeeking(false);
+  }, [settings.viewMode, settingsOpen]);
 
   const sendVolumeUpdate = useCallback(
     async (clamped: number) => {
@@ -896,7 +934,12 @@ export function App() {
     try {
       const status = await window.electronAPI.logout();
       setAuthStatus(status);
+      checkSavedSeqRef.current += 1;
+      lastCheckedTrackIdRef.current = null;
+      playbackRef.current = null;
       setPlayback(null);
+      setDevices([]);
+      setStatusMessage(null);
       setIsLiked(false);
       setDisplayProgressMs(0);
       setLyrics([]);

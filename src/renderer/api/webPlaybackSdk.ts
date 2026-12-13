@@ -199,11 +199,23 @@ export function startWebPlaybackPlayer(options: {
         name: DEVICE_NAME,
         volume: typeof options.initialVolume === 'number' ? options.initialVolume : 0.5,
         getOAuthToken: (cb) => {
-          void options.getAccessToken().then((token) => {
-            if (token && !disposed) {
-              cb(token);
-            }
-          });
+          void options
+            .getAccessToken()
+            .catch(() => null)
+            .then((token) => {
+              if (disposed) return;
+              if (token) {
+                cb(token);
+              } else {
+                cb('');
+                emit({
+                  state: 'error',
+                  deviceId: null,
+                  deviceName: DEVICE_NAME,
+                  message: 'アクセストークンの取得に失敗しました（再ログインしてください）',
+                });
+              }
+            });
         },
       });
 

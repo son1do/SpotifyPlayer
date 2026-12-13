@@ -101,6 +101,8 @@ jobs:
         run: npm run typecheck
 
       - name: Build Windows portable and installer executables
+        env:
+          SKIP_EVS_SIGN: '1'
         run: npm run dist:win:all
 
       - name: Publish GitHub Release

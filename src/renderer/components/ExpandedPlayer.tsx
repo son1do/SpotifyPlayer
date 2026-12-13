@@ -1134,7 +1134,7 @@ export function ExpandedPlayer({
                   )}
                 </div>
 
-                {drilldown.error ? (
+                {drilldown.error && drilldown.tracks.length === 0 ? (
                   <div className="panel-empty">{drilldown.error}</div>
                 ) : drilldown.loading ? (
                   <div className="panel-empty">曲一覧を読み込み中...</div>
@@ -1148,6 +1148,7 @@ export function ExpandedPlayer({
                           : void onPlayTrackUri(t.uri),
                       '表示できる曲がありません。'
                     )}
+                    {drilldown.error && <div className="status-banner">{drilldown.error}</div>}
                     {drilldown.kind === 'playlist' && drilldown.hasMore && (
                       <button
                         type="button"
@@ -1163,7 +1164,7 @@ export function ExpandedPlayer({
               </>
             ) : activeTab === 'search' ? (
               <>
-                {searchError ? (
+                {searchError && currentSearchCount === 0 ? (
                   <div className="panel-empty">{searchError}</div>
                 ) : searchLoading && currentSearchCount === 0 ? (
                   <div className="panel-empty">検索中...</div>
@@ -1178,6 +1179,7 @@ export function ExpandedPlayer({
                       (t) => void onPlayTrackUri(t.uri),
                       '一致する曲が見つかりませんでした。'
                     )}
+                    {searchError && <div className="status-banner">{searchError}</div>}
                     {searchHasMore && (
                       <button
                         type="button"
@@ -1215,6 +1217,7 @@ export function ExpandedPlayer({
                           </div>
                         </button>
                       ))}
+                      {searchError && <div className="status-banner">{searchError}</div>}
                       {searchHasMore && (
                         <button
                           type="button"
@@ -1250,6 +1253,7 @@ export function ExpandedPlayer({
                           </div>
                         </button>
                       ))}
+                      {searchError && <div className="status-banner">{searchError}</div>}
                       {searchHasMore && (
                         <button
                           type="button"
@@ -1286,6 +1290,7 @@ export function ExpandedPlayer({
                         </div>
                       </button>
                     ))}
+                    {searchError && <div className="status-banner">{searchError}</div>}
                     {searchHasMore && (
                       <button
                         type="button"
@@ -1351,7 +1356,7 @@ export function ExpandedPlayer({
               </>
             ) : activeTab === 'liked' ? (
               <>
-                {savedError ? (
+                {savedError && savedTracks.length === 0 ? (
                   <div className="panel-empty">{savedError}</div>
                 ) : savedLoading && savedTracks.length === 0 ? (
                   <div className="panel-empty">お気に入りの曲を読み込み中...</div>
@@ -1362,6 +1367,7 @@ export function ExpandedPlayer({
                       (t) => void onPlayTrackUri(t.uri),
                       'お気に入りの曲はありません。'
                     )}
+                    {savedError && <div className="status-banner">{savedError}</div>}
                     {savedHasMore && (
                       <button
                         type="button"

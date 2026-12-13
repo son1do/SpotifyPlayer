@@ -567,7 +567,7 @@ export function ExpandedPlayer({
   };
 
   return (
-    <div className="expanded-player">
+    <div className="expanded-player drag-region">
       <div className="top-bar expanded-top-bar drag-region">
         <button
           type="button"
@@ -839,10 +839,10 @@ export function ExpandedPlayer({
             </button>
           </div>
 
-          <div className="exp-volume-row no-drag">
+          <div className="exp-volume-row">
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn no-drag"
               onClick={onToggleMute}
               disabled={!playback || !supportsVolume}
               aria-label="ミュートを切り替え"
@@ -851,7 +851,7 @@ export function ExpandedPlayer({
             </button>
             <input
               type="range"
-              className="range-slider exp-volume-slider"
+              className="range-slider exp-volume-slider no-drag"
               min={0}
               max={100}
               value={volumePercent}

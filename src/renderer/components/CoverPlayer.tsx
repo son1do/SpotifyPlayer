@@ -20,6 +20,7 @@ import { MarqueeText } from './MarqueeText';
 
 interface CoverPlayerProps {
   playback: SpotifyPlaybackState | null;
+  canPlay: boolean;
   displayProgressMs: number;
   isLiked: boolean;
   likeBusy: boolean;
@@ -44,6 +45,7 @@ interface CoverPlayerProps {
 
 export function CoverPlayer({
   playback,
+  canPlay,
   displayProgressMs,
   isLiked,
   likeBusy,
@@ -259,7 +261,7 @@ export function CoverPlayer({
             type="button"
             className="play-btn cover-play-btn"
             onClick={onTogglePlay}
-            disabled={!playback}
+            disabled={!canPlay}
             title={isPlaying ? '一時停止' : '再生'}
             aria-label={isPlaying ? '一時停止' : '再生'}
           >

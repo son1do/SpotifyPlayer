@@ -16,6 +16,7 @@ import { MarqueeText } from './MarqueeText';
 
 interface MiniPlayerProps {
   playback: SpotifyPlaybackState | null;
+  canPlay: boolean;
   displayProgressMs: number;
   isLiked: boolean;
   likeBusy: boolean;
@@ -33,6 +34,7 @@ interface MiniPlayerProps {
 
 export function MiniPlayer({
   playback,
+  canPlay,
   displayProgressMs,
   isLiked,
   likeBusy,
@@ -139,7 +141,7 @@ export function MiniPlayer({
             type="button"
             className="play-btn mini-play-btn"
             onClick={onTogglePlay}
-            disabled={!playback}
+            disabled={!canPlay}
             title={isPlaying ? '一時停止' : '再生'}
             aria-label={isPlaying ? '一時停止' : '再生'}
           >

@@ -48,6 +48,7 @@ type LibraryTab = 'playlists' | 'recent';
 
 interface FullPlayerProps {
   playback: SpotifyPlaybackState | null;
+  canPlay: boolean;
   displayProgressMs: number;
   isLiked: boolean;
   likeBusy: boolean;
@@ -120,6 +121,7 @@ function DeviceTypeIcon({ type }: { type: string }) {
 
 export function FullPlayer({
   playback,
+  canPlay,
   displayProgressMs,
   isLiked,
   likeBusy,
@@ -491,7 +493,7 @@ export function FullPlayer({
             type="button"
             className="play-btn"
             onClick={onTogglePlay}
-            disabled={!playback}
+            disabled={!canPlay}
             title={isPlaying ? '一時停止' : '再生'}
             aria-label={isPlaying ? '一時停止' : '再生'}
           >

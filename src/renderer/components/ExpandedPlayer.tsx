@@ -74,6 +74,7 @@ interface DrilldownState {
 
 interface ExpandedPlayerProps {
   playback: SpotifyPlaybackState | null;
+  canPlay: boolean;
   displayProgressMs: number;
   isLiked: boolean;
   likeBusy: boolean;
@@ -155,6 +156,7 @@ function DeviceTypeIcon({ type }: { type: string }) {
 
 export function ExpandedPlayer({
   playback,
+  canPlay,
   displayProgressMs,
   isLiked,
   likeBusy,
@@ -226,6 +228,8 @@ export function ExpandedPlayer({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchSeqRef = useRef(0);
+  const prevQueryRef = useRef('');
+  const drilldownSeqRef = useRef(0);
 
   // Unified drill-down view (album / artist / playlist tracks)
   const [drilldown, setDrilldown] = useState<DrilldownState | null>(null);
@@ -331,16 +335,33 @@ export function ExpandedPlayer({
 
   // Debounced search on query or searchType change
   useEffect(() => {
-    if (!query.trim()) {
+    const trimmed = query.trim();
+    const queryChanged = trimmed !== prevQueryRef.current;
+    prevQueryRef.current = trimmed;
+
+    setSearchHasMore(false);
+    setSearchNextOffset(0);
+    setSearchError(null);
+
+    if (!trimmed) {
+      searchSeqRef.current += 1;
       setSearchTracks([]);
       setSearchAlbums([]);
       setSearchArtists([]);
       setSearchPlaylists([]);
-      setSearchHasMore(false);
-      setSearchError(null);
+      setSearchLoading(false);
       return;
     }
+
+    if (queryChanged) {
+      setSearchTracks([]);
+      setSearchAlbums([]);
+      setSearchArtists([]);
+      setSearchPlaylists([]);
+    }
+
     setActiveTab('search');
+    drilldownSeqRef.current += 1;
     setDrilldown(null);
     const timer = window.setTimeout(() => {
       void runSearch(query, searchType, 0, false);
@@ -377,6 +398,7 @@ export function ExpandedPlayer({
 
   const openAlbumDrilldown = useCallback(
     async (albumId: string, albumName: string, albumArtUrl: string | null, albumUri?: string) => {
+      const seq = ++drilldownSeqRef.current;
       setActiveTab('search');
       setDrilldown({
         kind: 'album',
@@ -388,8 +410,10 @@ export function ExpandedPlayer({
       });
       try {
         const items = await getAlbumTracks(albumId, albumName, albumArtUrl);
+        if (seq !== drilldownSeqRef.current) return;
         setDrilldown((prev) => (prev ? { ...prev, tracks: items, loading: false } : prev));
       } catch (err) {
+        if (seq !== drilldownSeqRef.current) return;
         setDrilldown((prev) =>
           prev
             ? {
@@ -406,6 +430,7 @@ export function ExpandedPlayer({
 
   const openArtistDrilldown = useCallback(
     async (artistId: string | null, artistName: string, artistUri?: string) => {
+      const seq = ++drilldownSeqRef.current;
       setActiveTab('search');
       setDrilldown({
         kind: 'artist',
@@ -418,8 +443,10 @@ export function ExpandedPlayer({
       });
       try {
         const items = await getArtistTracks(artistId, artistName);
+        if (seq !== drilldownSeqRef.current) return;
         setDrilldown((prev) => (prev ? { ...prev, tracks: items, loading: false } : prev));
       } catch (err) {
+        if (seq !== drilldownSeqRef.current) return;
         setDrilldown((prev) =>
           prev
             ? {
@@ -435,6 +462,7 @@ export function ExpandedPlayer({
   );
 
   const openPlaylistDrilldown = useCallback(async (pl: SpotifyPlaylist, targetTab?: ExplorerTab) => {
+    const seq = ++drilldownSeqRef.current;
     if (targetTab) setActiveTab(targetTab);
     setDrilldown({
       kind: 'playlist',
@@ -451,6 +479,7 @@ export function ExpandedPlayer({
     });
     try {
       const page = await getPlaylistTracksPage(pl.id, 0, 50);
+      if (seq !== drilldownSeqRef.current) return;
       setDrilldown((prev) =>
         prev
           ? {
@@ -463,6 +492,7 @@ export function ExpandedPlayer({
           : prev
       );
     } catch (err) {
+      if (seq !== drilldownSeqRef.current) return;
       setDrilldown((prev) =>
         prev
           ? {
@@ -485,11 +515,13 @@ export function ExpandedPlayer({
     ) {
       return;
     }
+    const seq = drilldownSeqRef.current;
     const targetId = drilldown.playlistId;
     const nextOffset = drilldown.nextOffset ?? drilldown.tracks.length;
     setDrilldown((prev) => (prev ? { ...prev, loadingMore: true } : prev));
     try {
       const page = await getPlaylistTracksPage(targetId, nextOffset, 50);
+      if (seq !== drilldownSeqRef.current) return;
       setDrilldown((prev) => {
         if (!prev || prev.playlistId !== targetId) return prev;
         return {
@@ -501,6 +533,7 @@ export function ExpandedPlayer({
         };
       });
     } catch (err) {
+      if (seq !== drilldownSeqRef.current) return;
       setDrilldown((prev) =>
         prev
           ? {
@@ -515,6 +548,7 @@ export function ExpandedPlayer({
 
   const handleSelectTab = (tab: ExplorerTab) => {
     setActiveTab(tab);
+    drilldownSeqRef.current += 1;
     setDrilldown(null);
     if ((tab === 'playlists' || tab === 'recent') && playlists.length === 0 && recentTracks.length === 0) {
       void onRefreshLibrary();
@@ -879,7 +913,7 @@ export function ExpandedPlayer({
               type="button"
               className="play-btn"
               onClick={onTogglePlay}
-              disabled={!playback}
+              disabled={!canPlay}
               title={isPlaying ? '一時停止' : '再生'}
             >
               <span key={isPlaying ? 'pause' : 'play'} className="icon-morph">
@@ -1072,7 +1106,10 @@ export function ExpandedPlayer({
                   <button
                     type="button"
                     className="icon-btn"
-                    onClick={() => setDrilldown(null)}
+                    onClick={() => {
+                      drilldownSeqRef.current += 1;
+                      setDrilldown(null);
+                    }}
                     title="戻る"
                   >
                     <ArrowLeft size={13} />

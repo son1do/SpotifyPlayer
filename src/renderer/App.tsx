@@ -972,6 +972,7 @@ export function App() {
         ) : settings.viewMode === 'mini' ? (
           <MiniPlayer
             playback={playback}
+            canPlay={canControlThumbar}
             displayProgressMs={displayProgressMs}
             isLiked={isLiked}
             likeBusy={likeBusy}
@@ -989,6 +990,7 @@ export function App() {
         ) : settings.viewMode === 'cover' ? (
           <CoverPlayer
             playback={playback}
+            canPlay={canControlThumbar}
             displayProgressMs={displayProgressMs}
             isLiked={isLiked}
             likeBusy={likeBusy}
@@ -1013,6 +1015,7 @@ export function App() {
         ) : settings.viewMode === 'expanded' ? (
           <ExpandedPlayer
             playback={playback}
+            canPlay={canControlThumbar}
             displayProgressMs={displayProgressMs}
             isLiked={isLiked}
             likeBusy={likeBusy}
@@ -1071,6 +1074,7 @@ export function App() {
         ) : (
           <FullPlayer
             playback={playback}
+            canPlay={canControlThumbar}
             displayProgressMs={displayProgressMs}
             isLiked={isLiked}
             likeBusy={likeBusy}

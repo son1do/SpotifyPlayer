@@ -53,6 +53,8 @@ export async function fetchSyncedLyrics(track: SpotifyTrack): Promise<LyricLine[
   const primaryArtist = track.artists.split(',')[0]?.trim() || track.artists;
   const durationSec = Math.round(track.durationMs / 1000);
 
+  let hadTransientError = false;
+
   try {
     const getParams = new URLSearchParams({
       track_name: track.name,
@@ -69,6 +71,8 @@ export async function fetchSyncedLyrics(track: SpotifyTrack): Promise<LyricLine[
         lyricsCache.set(track.id, parsed);
         return parsed;
       }
+    } else if (res.status === 429 || res.status >= 500) {
+      hadTransientError = true;
     }
 
     const searchParams = new URLSearchParams({
@@ -84,12 +88,16 @@ export async function fetchSyncedLyrics(track: SpotifyTrack): Promise<LyricLine[
         lyricsCache.set(track.id, parsed);
         return parsed;
       }
+    } else if (searchRes.status === 429 || searchRes.status >= 500) {
+      hadTransientError = true;
     }
   } catch {
-    // Ignore lyrics lookup errors
+    hadTransientError = true;
   }
 
-  lyricsCache.set(track.id, []);
+  if (!hadTransientError) {
+    lyricsCache.set(track.id, []);
+  }
   return [];
 }
 

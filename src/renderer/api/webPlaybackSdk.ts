@@ -54,8 +54,14 @@ function loadSpotifyWebPlaybackSdk(): Promise<SpotifySdkNamespace> {
   }
 
   sdkLoadPromise = new Promise<SpotifySdkNamespace>((resolve, reject) => {
+    const removeExistingScript = () => {
+      const el = document.querySelector<HTMLScriptElement>(`script[src="${SDK_SCRIPT_URL}"]`);
+      el?.remove();
+    };
+
     const timeoutId = window.setTimeout(() => {
       sdkLoadPromise = null;
+      removeExistingScript();
       reject(new Error('Spotify Web Playback SDK の読み込みがタイムアウトしました'));
     }, 15_000);
 
@@ -67,6 +73,7 @@ function loadSpotifyWebPlaybackSdk(): Promise<SpotifySdkNamespace> {
         resolve(window.Spotify);
       } else {
         sdkLoadPromise = null;
+        removeExistingScript();
         reject(new Error('Spotify Web Playback SDK の初期化に失敗しました'));
       }
     };
@@ -79,6 +86,7 @@ function loadSpotifyWebPlaybackSdk(): Promise<SpotifySdkNamespace> {
       script.onerror = () => {
         window.clearTimeout(timeoutId);
         sdkLoadPromise = null;
+        script.remove();
         reject(new Error('Spotify Web Playback SDK スクリプトの取得に失敗しました'));
       };
       document.body.appendChild(script);

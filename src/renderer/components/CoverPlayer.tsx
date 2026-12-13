@@ -88,6 +88,7 @@ export function CoverPlayer({
   const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!track || durationMs <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     onSeekCommit(Math.round(durationMs * ratio));
   };
@@ -95,7 +96,10 @@ export function CoverPlayer({
   return (
     <div
       className={`cover-player ${isPlaying ? 'is-playing' : 'is-paused'}`}
-      onWheel={(e) => onVolumeWheel(e.deltaY)}
+      onWheel={(e) => {
+        e.preventDefault();
+        onVolumeWheel(e.deltaY);
+      }}
     >
       <div className="cover-bg-layer" aria-hidden="true">
         {track?.albumArtUrl ? (

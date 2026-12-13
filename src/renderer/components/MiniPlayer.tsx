@@ -70,6 +70,7 @@ export function MiniPlayer({
   const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!track || durationMs <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     onSeekCommit(Math.round(durationMs * ratio));
   };
@@ -77,7 +78,10 @@ export function MiniPlayer({
   return (
     <div
       className="mini-player island-mode"
-      onWheel={(e) => onVolumeWheel(e.deltaY)}
+      onWheel={(e) => {
+        e.preventDefault();
+        onVolumeWheel(e.deltaY);
+      }}
     >
       <div className="mini-main drag-region">
         <div className={`mini-artwork-stage ${isPlaying ? 'is-playing' : 'is-paused'}`}>

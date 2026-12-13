@@ -104,6 +104,24 @@ export function CosmicBackdrop({ isPlaying, theme, accentColor }: CosmicBackdrop
     let shootingStar: ShootingStar | null = null;
     let nextMeteorInMs = 9000 + Math.random() * 12000;
 
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    const drawStaticFrame = () => {
+      ctx.clearRect(0, 0, width, height);
+      const basePalette = themeRef.current === 'light' ? LIGHT_PALETTE : DARK_PALETTE;
+      const accentRgb = accentRgbRef.current || basePalette[2];
+      const alphaBase = themeRef.current === 'light' ? 0.3 : 0.6;
+      for (const star of stars) {
+        const px = star.x * width;
+        const py = star.y * height;
+        const rgb = star.colorIndex === 4 ? accentRgb : basePalette[star.colorIndex];
+        ctx.beginPath();
+        ctx.arc(px, py, star.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${rgb}, ${alphaBase.toFixed(3)})`;
+        ctx.fill();
+      }
+    };
+
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -112,6 +130,9 @@ export function CosmicBackdrop({ isPlaying, theme, accentColor }: CosmicBackdrop
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (reducedMotionQuery.matches) {
+        drawStaticFrame();
+      }
     };
 
     resize();
@@ -219,6 +240,14 @@ export function CosmicBackdrop({ isPlaying, theme, accentColor }: CosmicBackdrop
     };
 
     const startLoop = () => {
+      if (reducedMotionQuery.matches) {
+        if (rafId !== 0) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        drawStaticFrame();
+        return;
+      }
       if (rafId === 0 && !document.hidden) {
         lastTime = performance.now();
         rafId = window.requestAnimationFrame(draw);
@@ -236,11 +265,17 @@ export function CosmicBackdrop({ isPlaying, theme, accentColor }: CosmicBackdrop
       }
     };
 
+    const handleReducedMotionChange = () => {
+      startLoop();
+    };
+
     document.addEventListener('visibilitychange', handleVisibility);
+    reducedMotionQuery.addEventListener('change', handleReducedMotionChange);
     startLoop();
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      reducedMotionQuery.removeEventListener('change', handleReducedMotionChange);
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
       }

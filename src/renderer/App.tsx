@@ -520,14 +520,16 @@ export function App() {
 
   // Sync Windows taskbar thumbnail toolbar state and handle button clicks
   const canControlThumbar = Boolean(playback || webPlaybackStatus.deviceId);
+  const canSkipThumbar = Boolean(playback);
   const isPlayingThumbar = Boolean(playback?.isPlaying);
   useEffect(() => {
     if (!initialized) return;
     void window.electronAPI.updateThumbarState({
       canControl: canControlThumbar,
+      canSkip: canSkipThumbar,
       isPlaying: isPlayingThumbar,
     });
-  }, [initialized, canControlThumbar, isPlayingThumbar]);
+  }, [initialized, canControlThumbar, canSkipThumbar, isPlayingThumbar]);
 
   useEffect(() => {
     return window.electronAPI.onThumbarCommand((command) => {
@@ -742,14 +744,38 @@ export function App() {
     [playback?.deviceId, webPlaybackStatus.deviceId]
   );
 
-  const persistVolume = useCallback((clamped: number) => {
+  const persistVolume = useCallback((clamped: number, immediate = false) => {
     if (volumeSaveTimerRef.current) {
       window.clearTimeout(volumeSaveTimerRef.current);
+      volumeSaveTimerRef.current = null;
+    }
+    if (immediate) {
+      void window.electronAPI.setVolumePercent(clamped);
+      return;
     }
     volumeSaveTimerRef.current = window.setTimeout(() => {
       volumeSaveTimerRef.current = null;
       void window.electronAPI.setVolumePercent(clamped);
     }, 300);
+  }, []);
+
+  useEffect(() => {
+    const flushPendingVolume = () => {
+      if (volumeSaveTimerRef.current) {
+        window.clearTimeout(volumeSaveTimerRef.current);
+        volumeSaveTimerRef.current = null;
+        void window.electronAPI.setVolumePercent(volumePercentRef.current);
+      }
+      if (volumeTimerRef.current) {
+        window.clearTimeout(volumeTimerRef.current);
+        volumeTimerRef.current = null;
+      }
+    };
+    window.addEventListener('beforeunload', flushPendingVolume);
+    return () => {
+      window.removeEventListener('beforeunload', flushPendingVolume);
+      flushPendingVolume();
+    };
   }, []);
 
   const handleVolumeStart = useCallback(() => {
@@ -796,7 +822,7 @@ export function App() {
         lastNonZeroVolumeRef.current = clamped;
       }
       volumeLockUntilRef.current = Date.now() + 2000;
-      persistVolume(clamped);
+      persistVolume(clamped, true);
       if (volumeTimerRef.current) {
         window.clearTimeout(volumeTimerRef.current);
         volumeTimerRef.current = null;

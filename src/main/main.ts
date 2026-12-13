@@ -54,7 +54,7 @@ let isOverlayOpen = false;
 let isClickThrough = false;
 let isProgrammaticMove = false;
 let programmaticMoveTimer: NodeJS.Timeout | null = null;
-let lastThumbarState: ThumbarState = { canControl: false, isPlaying: false };
+let lastThumbarState: ThumbarState = { canControl: false, canSkip: false, isPlaying: false };
 let moveSaveTimer: NodeJS.Timeout | null = null;
 
 function sendThumbarCommand(command: ThumbarCommand): void {
@@ -534,6 +534,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('thumbar:updateState', (_event, state: ThumbarState) => {
     lastThumbarState = {
       canControl: Boolean(state?.canControl),
+      canSkip: Boolean(state?.canSkip),
       isPlaying: Boolean(state?.isPlaying),
     };
     applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);

@@ -49,6 +49,7 @@ export type ThumbarCommand = 'previous' | 'togglePlay' | 'next';
 
 export interface ThumbarState {
   canControl: boolean;
+  canSkip: boolean;
   isPlaying: boolean;
 }
 

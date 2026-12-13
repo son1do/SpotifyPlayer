@@ -163,25 +163,26 @@ export function applyThumbarButtons(
   }
 
   const icons = getIcons(nativeTheme.shouldUseDarkColors);
-  const disabledFlags: ThumbarButton['flags'] = state.canControl ? [] : ['disabled'];
+  const controlFlags: ThumbarButton['flags'] = state.canControl ? [] : ['disabled'];
+  const skipFlags: ThumbarButton['flags'] = state.canSkip ? [] : ['disabled'];
 
   const buttons: ThumbarButton[] = [
     {
       tooltip: '前の曲',
       icon: icons.previous,
-      flags: disabledFlags,
+      flags: skipFlags,
       click: () => onCommand('previous'),
     },
     {
       tooltip: state.isPlaying ? '一時停止' : '再生',
       icon: state.isPlaying ? icons.pause : icons.play,
-      flags: disabledFlags,
+      flags: controlFlags,
       click: () => onCommand('togglePlay'),
     },
     {
       tooltip: '次の曲',
       icon: icons.next,
-      flags: disabledFlags,
+      flags: skipFlags,
       click: () => onCommand('next'),
     },
   ];

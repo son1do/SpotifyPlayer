@@ -200,6 +200,21 @@ export function FullPlayer({
   };
 
   useEffect(() => {
+    if (activePanel === 'none' && !moreMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreMenuOpen(false);
+        if (activePanel !== 'none') {
+          setActivePanel('none');
+          onOverlayChange(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activePanel, moreMenuOpen, onOverlayChange]);
+
+  useEffect(() => {
     return () => {
       onOverlayChange(false);
     };
@@ -272,7 +287,7 @@ export function FullPlayer({
     <div
       className="full-player drag-region"
       onWheel={(e) => {
-        if (activePanel === 'none') {
+        if (activePanel === 'none' && !moreMenuOpen) {
           onVolumeWheel(e.deltaY);
         }
       }}

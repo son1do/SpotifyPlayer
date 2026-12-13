@@ -88,6 +88,26 @@ export function WaveformSeekBar({
     setDragging(false);
     const ratio = getRatioFromClientX(e.clientX);
     onSeekCommit(Math.round(durationMs * ratio));
+    const el = trackRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const inside =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom;
+      if (!inside) {
+        setHoverRatio(null);
+      }
+    }
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    setDragging(false);
+    setHoverRatio(null);
+    const ratio = getRatioFromClientX(e.clientX);
+    onSeekCommit(Math.round(durationMs * ratio));
   };
 
   const handlePointerLeave = () => {
@@ -107,7 +127,7 @@ export function WaveformSeekBar({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onPointerLeave={handlePointerLeave}
         role="slider"
         tabIndex={disabled ? -1 : 0}

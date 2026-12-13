@@ -46,6 +46,7 @@ import type { LyricLine } from '../api/lyricsClient';
 import {
   addTrackToPlaylist,
   getAlbumTracks,
+  getArtistImageUrl,
   getArtistTracks,
   getPlaylistTracksPage,
   getSavedTracksPage,
@@ -493,13 +494,16 @@ export function ExpandedPlayer({
         error: null,
       });
       try {
-        const items = await getArtistTracks(artistId, artistName);
+        const [items, fetchedImageUrl] = await Promise.all([
+          getArtistTracks(artistId, artistName),
+          !artistImageUrl && artistId ? getArtistImageUrl(artistId) : Promise.resolve(null),
+        ]);
         if (seq !== drilldownSeqRef.current) return;
         setDrilldown((prev) =>
           prev
             ? {
                 ...prev,
-                imageUrl: prev.imageUrl || items[0]?.albumArtUrl || null,
+                imageUrl: prev.imageUrl || fetchedImageUrl || null,
                 tracks: items,
                 loading: false,
               }
@@ -1698,22 +1702,12 @@ export function ExpandedPlayer({
                           : activeLyricIndex >= 0
                             ? 'is-far'
                             : '';
-                    const nextLineMs = lyrics[index + 1]?.timeMs ?? durationMs;
-                    const spanMs = Math.max(800, nextLineMs - line.timeMs);
-                    const lyricProgress = isActive
-                      ? Math.max(0, Math.min(100, ((displayProgressMs - line.timeMs) / spanMs) * 100))
-                      : 0;
                     return (
                       <button
                         key={`${line.timeMs}-${index}`}
                         ref={isActive ? activeLyricRef : null}
                         type="button"
                         className={`lyric-line-btn ${focusClass}`}
-                        style={
-                          isActive
-                            ? ({ '--lyric-progress': `${lyricProgress.toFixed(1)}%` } as React.CSSProperties)
-                            : undefined
-                        }
                         onClick={() => onSeekCommit(line.timeMs)}
                       >
                         <span className="lyric-time">{formatTime(line.timeMs)}</span>

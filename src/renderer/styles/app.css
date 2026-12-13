@@ -3371,29 +3371,6 @@ body,
   flex-shrink: 0;
 }
 
-/* 4. Karaoke-style progress line under active synced lyric */
-.expanded-right .lyric-line-btn.is-active {
-  position: relative;
-  overflow: hidden;
-}
-
-.expanded-right .lyric-line-btn.is-active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: var(--lyric-progress, 0%);
-  background: linear-gradient(
-    90deg,
-    var(--accent),
-    color-mix(in srgb, var(--accent) 65%, #ffffff)
-  );
-  border-radius: 999px;
-  pointer-events: none;
-  transition: width 260ms linear;
-}
-
 .update-info {
   display: flex;
   flex-direction: column;

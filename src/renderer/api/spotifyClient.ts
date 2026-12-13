@@ -563,6 +563,18 @@ export async function getAlbumTracks(
     .filter((t): t is SpotifyTrack => Boolean(t));
 }
 
+export async function getArtistImageUrl(artistId: string): Promise<string | null> {
+  if (!artistId) return null;
+  try {
+    const data = await requestSpotify<{
+      images?: Array<{ url: string; width?: number; height?: number }>;
+    }>(`/artists/${encodeURIComponent(artistId)}`, {}, false);
+    return data?.images?.[1]?.url || data?.images?.[0]?.url || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getArtistTracks(artistId: string | null, artistName: string): Promise<SpotifyTrack[]> {
   const collected: SpotifyTrack[] = [];
 

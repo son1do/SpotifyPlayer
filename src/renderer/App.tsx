@@ -6,6 +6,7 @@ import type {
   AuthStatus,
   BackgroundEffect,
   ClickThroughState,
+  CredentialHealth,
   SpotifyDevice,
   SpotifyPlaybackState,
   SpotifyPlaylist,
@@ -142,6 +143,7 @@ export function App() {
     ready: false,
     detail: '確認中...',
   });
+  const [credentialHealth, setCredentialHealth] = useState<CredentialHealth | null>(null);
   const [webPlaybackStatus, setWebPlaybackStatus] = useState<WebPlaybackStatus>({
     state: 'disabled',
     deviceId: null,
@@ -246,10 +248,25 @@ export function App() {
     window.addEventListener('blur', onMouseUp);
   }, []);
 
-  const openSettingsPanel = useCallback((open: boolean) => {
-    setSettingsOpen(open);
-    void window.electronAPI.setSettingsOpen(open);
+  const refreshCredentialHealth = useCallback(async () => {
+    try {
+      const health = await window.electronAPI.getCredentialHealth();
+      setCredentialHealth(health);
+    } catch {
+      // Ignore transient IPC errors
+    }
   }, []);
+
+  const openSettingsPanel = useCallback(
+    (open: boolean) => {
+      setSettingsOpen(open);
+      void window.electronAPI.setSettingsOpen(open);
+      if (open) {
+        void refreshCredentialHealth();
+      }
+    },
+    [refreshCredentialHealth]
+  );
 
   const handleOverlayChange = useCallback((open: boolean) => {
     void window.electronAPI.setOverlayOpen(open);
@@ -258,12 +275,13 @@ export function App() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [loadedSettings, status, ctState, wvStatus, version] = await Promise.all([
+      const [loadedSettings, status, ctState, wvStatus, version, health] = await Promise.all([
         window.electronAPI.getSettings(),
         window.electronAPI.getAuthStatus(),
         window.electronAPI.getClickThrough(),
         window.electronAPI.getWidevineStatus(),
         window.electronAPI.getAppVersion(),
+        window.electronAPI.getCredentialHealth(),
       ]);
       if (!active) return;
       setSettings(loadedSettings);
@@ -271,6 +289,7 @@ export function App() {
       setClickThrough(ctState);
       setWidevineStatus(wvStatus);
       setAppVersion(version);
+      setCredentialHealth(health);
       const savedVol = Math.max(0, Math.min(100, Math.round(loadedSettings.volumePercent ?? 50)));
       volumePercentRef.current = savedVol;
       setVolumePercent(savedVol);
@@ -1154,12 +1173,16 @@ export function App() {
     await runPlaybackAction(() => transferPlayback(webPlaybackStatus.deviceId!, true));
   }, [webPlaybackStatus.deviceId, runPlaybackAction]);
 
-  const handleSaveClientId = useCallback(async (clientId: string) => {
-    const updated = await window.electronAPI.setClientId(clientId);
-    setSettings(updated);
-    const status = await window.electronAPI.getAuthStatus();
-    setAuthStatus(status);
-  }, []);
+  const handleSaveClientId = useCallback(
+    async (clientId: string) => {
+      const updated = await window.electronAPI.setClientId(clientId);
+      setSettings(updated);
+      const status = await window.electronAPI.getAuthStatus();
+      setAuthStatus(status);
+      void refreshCredentialHealth();
+    },
+    [refreshCredentialHealth]
+  );
 
   const handleLogin = useCallback(
     async (clientId: string) => {
@@ -1307,6 +1330,7 @@ export function App() {
             enableWebPlayback={settings.enableWebPlayback}
             autoSwitchWebPlayback={settings.autoSwitchWebPlayback}
             widevineStatus={widevineStatus}
+            credentialHealth={credentialHealth}
             webPlaybackStatus={webPlaybackStatus}
             authStatus={authStatus}
             appVersion={appVersion}
@@ -1359,6 +1383,7 @@ export function App() {
             clickThroughEnabled={clickThrough.enabled}
             clickThroughShortcut={clickThrough.shortcut}
             hasUpdate={Boolean(updateInfo?.hasUpdate)}
+            hasHealthWarning={Boolean(credentialHealth?.hasWarning)}
             onTogglePlay={handleTogglePlay}
             onPrevious={handlePrevious}
             onNext={handleNext}
@@ -1384,6 +1409,7 @@ export function App() {
             clickThroughEnabled={clickThrough.enabled}
             clickThroughShortcut={clickThrough.shortcut}
             hasUpdate={Boolean(updateInfo?.hasUpdate)}
+            hasHealthWarning={Boolean(credentialHealth?.hasWarning)}
             lyrics={lyrics}
             activeLyricIndex={activeLyricIndex}
             currentLyric={currentLyric}
@@ -1443,6 +1469,7 @@ export function App() {
             clickThroughEnabled={clickThrough.enabled}
             clickThroughShortcut={clickThrough.shortcut}
             hasUpdate={Boolean(updateInfo?.hasUpdate)}
+            hasHealthWarning={Boolean(credentialHealth?.hasWarning)}
             showLyrics={settings.showLyrics}
             lyrics={lyrics}
             activeLyricIndex={activeLyricIndex}

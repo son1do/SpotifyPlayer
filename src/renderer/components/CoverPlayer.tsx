@@ -28,6 +28,7 @@ interface CoverPlayerProps {
   clickThroughEnabled: boolean;
   clickThroughShortcut: string;
   hasUpdate: boolean;
+  hasHealthWarning?: boolean;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -53,6 +54,7 @@ export function CoverPlayer({
   clickThroughEnabled,
   clickThroughShortcut,
   hasUpdate,
+  hasHealthWarning,
   onTogglePlay,
   onPrevious,
   onNext,
@@ -181,11 +183,22 @@ export function CoverPlayer({
             type="button"
             className="icon-btn cover-icon-btn settings-icon-btn"
             onClick={onOpenSettings}
-            title={hasUpdate ? '設定（アップデートあり）' : '設定'}
+            title={
+              hasHealthWarning
+                ? '設定（署名・認証の確認が必要）'
+                : hasUpdate
+                  ? '設定（アップデートあり）'
+                  : '設定'
+            }
             aria-label="設定を開く"
           >
             <Settings size={12} />
-            {hasUpdate && <span className="update-dot" aria-hidden="true" />}
+            {(hasHealthWarning || hasUpdate) && (
+              <span
+                className={`update-dot ${hasHealthWarning ? 'is-warning' : ''}`}
+                aria-hidden="true"
+              />
+            )}
           </button>
           <button
             type="button"

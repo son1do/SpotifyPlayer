@@ -82,6 +82,7 @@ interface ExpandedPlayerProps {
   clickThroughEnabled: boolean;
   clickThroughShortcut: string;
   hasUpdate: boolean;
+  hasHealthWarning?: boolean;
   lyrics: LyricLine[];
   activeLyricIndex: number;
   currentLyric: string | null;
@@ -164,6 +165,7 @@ export function ExpandedPlayer({
   clickThroughEnabled,
   clickThroughShortcut,
   hasUpdate,
+  hasHealthWarning,
   lyrics,
   activeLyricIndex,
   currentLyric,
@@ -782,11 +784,22 @@ export function ExpandedPlayer({
             type="button"
             className="icon-btn settings-icon-btn"
             onClick={onOpenSettings}
-            title={hasUpdate ? '設定（アップデートあり）' : '設定'}
+            title={
+              hasHealthWarning
+                ? '設定（署名・認証の確認が必要）'
+                : hasUpdate
+                  ? '設定（アップデートあり）'
+                  : '設定'
+            }
             aria-label="設定を開く"
           >
             <Settings size={13} />
-            {hasUpdate && <span className="update-dot" aria-hidden="true" />}
+            {(hasHealthWarning || hasUpdate) && (
+              <span
+                className={`update-dot ${hasHealthWarning ? 'is-warning' : ''}`}
+                aria-hidden="true"
+              />
+            )}
           </button>
           <button
             type="button"

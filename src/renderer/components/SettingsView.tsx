@@ -15,6 +15,7 @@ import {
 import type {
   AuthStatus,
   BackgroundEffect,
+  CredentialHealth,
   StartupViewMode,
   ThemeMode,
   UiScale,
@@ -33,6 +34,7 @@ interface SettingsViewProps {
   enableWebPlayback: boolean;
   autoSwitchWebPlayback: boolean;
   widevineStatus: WidevineStatus;
+  credentialHealth?: CredentialHealth | null;
   webPlaybackStatus: WebPlaybackStatus;
   authStatus: AuthStatus;
   appVersion: string;
@@ -98,6 +100,7 @@ export function SettingsView({
   enableWebPlayback,
   autoSwitchWebPlayback,
   widevineStatus,
+  credentialHealth,
   webPlaybackStatus,
   authStatus,
   appVersion,
@@ -367,6 +370,33 @@ export function SettingsView({
             </button>
           </div>
         </div>
+
+        {credentialHealth && (
+          <div className="health-card" aria-label="署名・認証ステータス">
+            <span className="field-label">署名・認証の有効期限</span>
+            <div className="health-row">
+              <span className="health-name">VMP 署名</span>
+              <span className={`health-badge is-${credentialHealth.vmp.severity}`}>
+                {credentialHealth.vmp.label}
+              </span>
+              <span className="health-detail">{credentialHealth.vmp.detail}</span>
+            </div>
+            <div className="health-row">
+              <span className="health-name">Spotify 認証</span>
+              <span className={`health-badge is-${credentialHealth.auth.severity}`}>
+                {credentialHealth.auth.label}
+              </span>
+              <span className="health-detail">{credentialHealth.auth.detail}</span>
+            </div>
+            <div className="health-row">
+              <span className="health-name">Client ID</span>
+              <span className={`health-badge is-${credentialHealth.clientId.severity}`}>
+                {credentialHealth.clientId.label}
+              </span>
+              <span className="health-detail">{credentialHealth.clientId.detail}</span>
+            </div>
+          </div>
+        )}
 
         <div className="update-card">
           <div className="update-info">

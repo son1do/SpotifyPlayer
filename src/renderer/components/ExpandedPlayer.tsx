@@ -62,6 +62,7 @@ interface DrilldownState {
   kind: 'album' | 'artist' | 'playlist';
   title: string;
   subtitle?: string;
+  imageUrl?: string | null;
   contextUri?: string;
   playlistId?: string;
   tracks: SpotifyTrack[];
@@ -268,6 +269,7 @@ export function ExpandedPlayer({
     gy: number;
     active: boolean;
   }>({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+  const [volumeTooltipVisible, setVolumeTooltipVisible] = useState(false);
 
   useEffect(() => {
     const updateIndicator = () => {
@@ -445,6 +447,7 @@ export function ExpandedPlayer({
       setDrilldown({
         kind: 'album',
         title: albumName || 'アルバム',
+        imageUrl: albumArtUrl,
         contextUri: albumUri || `spotify:album:${albumId}`,
         tracks: [],
         loading: true,
@@ -471,13 +474,19 @@ export function ExpandedPlayer({
   );
 
   const openArtistDrilldown = useCallback(
-    async (artistId: string | null, artistName: string, artistUri?: string) => {
+    async (
+      artistId: string | null,
+      artistName: string,
+      artistUri?: string,
+      artistImageUrl?: string | null
+    ) => {
       const seq = ++drilldownSeqRef.current;
       setActiveTab('search');
       setDrilldown({
         kind: 'artist',
         title: artistName,
         subtitle: 'アーティストの楽曲',
+        imageUrl: artistImageUrl ?? null,
         contextUri: artistUri,
         tracks: [],
         loading: true,
@@ -486,7 +495,16 @@ export function ExpandedPlayer({
       try {
         const items = await getArtistTracks(artistId, artistName);
         if (seq !== drilldownSeqRef.current) return;
-        setDrilldown((prev) => (prev ? { ...prev, tracks: items, loading: false } : prev));
+        setDrilldown((prev) =>
+          prev
+            ? {
+                ...prev,
+                imageUrl: prev.imageUrl || items[0]?.albumArtUrl || null,
+                tracks: items,
+                loading: false,
+              }
+            : prev
+        );
       } catch (err) {
         if (seq !== drilldownSeqRef.current) return;
         setDrilldown((prev) =>
@@ -510,6 +528,7 @@ export function ExpandedPlayer({
       kind: 'playlist',
       title: pl.name,
       subtitle: pl.ownerName || undefined,
+      imageUrl: pl.imageUrl,
       contextUri: pl.uri,
       playlistId: pl.id,
       tracks: [],
@@ -664,10 +683,14 @@ export function ExpandedPlayer({
           ? searchArtists.length
           : searchPlaylists.length;
 
+  const trackProgressPercent =
+    durationMs > 0 ? Math.max(0, Math.min(100, (displayProgressMs / durationMs) * 100)) : 0;
+
   const renderTrackList = (
     items: SpotifyTrack[],
     onPlay: (t: SpotifyTrack) => void,
-    emptyText: string
+    emptyText: string,
+    showRank = false
   ) => {
     if (items.length === 0) {
       return <div className="panel-empty">{emptyText}</div>;
@@ -679,6 +702,11 @@ export function ExpandedPlayer({
         <div
           key={`${item.id}-${idx}`}
           className={`exp-track-row ${isCurrent ? 'is-current' : ''}`}
+          style={
+            isCurrent
+              ? ({ '--row-progress': `${trackProgressPercent.toFixed(1)}%` } as React.CSSProperties)
+              : undefined
+          }
           onClick={() => onPlay(item)}
           role="button"
           tabIndex={0}
@@ -689,6 +717,11 @@ export function ExpandedPlayer({
             }
           }}
         >
+          {showRank && (
+            <span className={`exp-track-rank ${isCurrent ? 'is-accent' : ''}`}>
+              {String(idx + 1).padStart(2, '0')}
+            </span>
+          )}
           <div className="media-thumb">
             {item.albumArtUrl ? <img src={item.albumArtUrl} alt="" /> : <Music2 size={14} />}
             {isCurrent && isPlaying ? (
@@ -911,6 +944,13 @@ export function ExpandedPlayer({
               )}
               <span className="exp-artwork-glare" aria-hidden="true" />
             </div>
+            {track?.albumArtUrl && (
+              <div
+                className="exp-artwork-reflection"
+                style={{ backgroundImage: `url(${track.albumArtUrl})` }}
+                aria-hidden="true"
+              />
+            )}
           </button>
 
           <div className="exp-meta-row">
@@ -1021,7 +1061,7 @@ export function ExpandedPlayer({
             </button>
             <button
               type="button"
-              className="play-btn"
+              className={`play-btn ${isPlaying ? 'is-playing' : ''}`}
               onClick={onTogglePlay}
               disabled={!canPlay}
               title={isPlaying ? '一時停止' : '再生'}
@@ -1060,7 +1100,7 @@ export function ExpandedPlayer({
             </button>
           </div>
 
-          <div className="exp-volume-row">
+          <div className={`exp-volume-row ${volumePercent === 0 ? 'is-muted' : ''}`}>
             <button
               type="button"
               className="icon-btn no-drag"
@@ -1070,21 +1110,47 @@ export function ExpandedPlayer({
             >
               <VolumeIcon size={14} />
             </button>
-            <input
-              type="range"
-              className="range-slider exp-volume-slider no-drag"
-              min={0}
-              max={100}
-              value={volumePercent}
-              disabled={!playback || !supportsVolume}
-              style={{ '--range-progress': `${volumePercent}%` } as React.CSSProperties}
-              onPointerDown={onVolumeStart}
-              onChange={(e) => onVolumeChange(Number(e.target.value))}
-              onPointerUp={(e) => onVolumeCommit(Number(e.currentTarget.value))}
-              onPointerCancel={(e) => onVolumeCommit(Number(e.currentTarget.value))}
-              onKeyUp={(e) => onVolumeCommit(Number(e.currentTarget.value))}
-              aria-label="音量"
-            />
+            <div
+              className="exp-volume-slider-wrap no-drag"
+              onMouseEnter={() => {
+                if (playback && supportsVolume) setVolumeTooltipVisible(true);
+              }}
+              onMouseLeave={() => setVolumeTooltipVisible(false)}
+            >
+              {volumeTooltipVisible && playback && supportsVolume && (
+                <span
+                  className="exp-volume-tooltip"
+                  style={{ left: `${Math.max(8, Math.min(92, volumePercent))}%` }}
+                  aria-hidden="true"
+                >
+                  {volumePercent === 0 ? 'ミュート' : `${volumePercent}%`}
+                </span>
+              )}
+              <input
+                type="range"
+                className="range-slider exp-volume-slider no-drag"
+                min={0}
+                max={100}
+                value={volumePercent}
+                disabled={!playback || !supportsVolume}
+                style={{ '--range-progress': `${volumePercent}%` } as React.CSSProperties}
+                onPointerDown={() => {
+                  setVolumeTooltipVisible(true);
+                  onVolumeStart();
+                }}
+                onChange={(e) => onVolumeChange(Number(e.target.value))}
+                onPointerUp={(e) => {
+                  onVolumeCommit(Number(e.currentTarget.value));
+                  setVolumeTooltipVisible(false);
+                }}
+                onPointerCancel={(e) => {
+                  onVolumeCommit(Number(e.currentTarget.value));
+                  setVolumeTooltipVisible(false);
+                }}
+                onKeyUp={(e) => onVolumeCommit(Number(e.currentTarget.value))}
+                aria-label="音量"
+              />
+            </div>
             <span className="time-label">{volumePercent}%</span>
           </div>
 
@@ -1231,23 +1297,47 @@ export function ExpandedPlayer({
           >
             {drilldown ? (
               <div key={`drill-${drilldown.kind}-${drilldown.title}`} className="exp-view-enter-forward">
-                <div className="exp-sub-header">
+                <div className={`exp-hero-header is-${drilldown.kind}`}>
+                  {drilldown.imageUrl && (
+                    <div
+                      className="exp-hero-backdrop"
+                      style={{ backgroundImage: `url(${drilldown.imageUrl})` }}
+                      aria-hidden="true"
+                    />
+                  )}
                   <button
                     type="button"
-                    className="icon-btn"
+                    className="icon-btn exp-hero-back"
                     onClick={() => {
                       drilldownSeqRef.current += 1;
                       setDrilldown(null);
                     }}
                     title="戻る"
+                    aria-label="戻る"
                   >
                     <ArrowLeft size={13} />
                   </button>
+                  <div className={`exp-hero-thumb ${drilldown.kind === 'artist' ? 'is-round' : ''}`}>
+                    {drilldown.imageUrl ? (
+                      <img src={drilldown.imageUrl} alt="" />
+                    ) : drilldown.kind === 'artist' ? (
+                      <User size={18} />
+                    ) : (
+                      <Disc3 size={18} />
+                    )}
+                  </div>
                   <div className="exp-sub-meta">
                     <span className="exp-sub-title">{drilldown.title}</span>
-                    {drilldown.subtitle && (
-                      <span className="exp-sub-caption">{drilldown.subtitle}</span>
-                    )}
+                    <span className="exp-sub-caption">
+                      {[
+                        drilldown.subtitle,
+                        !drilldown.loading && drilldown.tracks.length > 0
+                          ? `${drilldown.tracks.length}${drilldown.hasMore ? '+' : ''}曲`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' ・ ')}
+                    </span>
                   </div>
                   {drilldown.contextUri && drilldown.kind !== 'artist' && (
                     <button
@@ -1273,7 +1363,8 @@ export function ExpandedPlayer({
                         drilldown.contextUri && drilldown.kind !== 'artist'
                           ? void onPlayContextTrack(drilldown.contextUri, t.uri)
                           : void onPlayTrackUri(t.uri),
-                      '表示できる曲がありません。'
+                      '表示できる曲がありません。',
+                      drilldown.kind === 'artist'
                     )}
                     {drilldown.error && <div className="status-banner">{drilldown.error}</div>}
                     {drilldown.kind === 'playlist' && drilldown.hasMore && (
@@ -1367,7 +1458,7 @@ export function ExpandedPlayer({
                           key={ar.id}
                           type="button"
                           className="media-row is-clickable"
-                          onClick={() => void openArtistDrilldown(ar.id, ar.name, ar.uri)}
+                          onClick={() => void openArtistDrilldown(ar.id, ar.name, ar.uri, ar.imageUrl)}
                         >
                           <div className="media-thumb is-round">
                             {ar.imageUrl ? <img src={ar.imageUrl} alt="" /> : <User size={14} />}
@@ -1538,18 +1629,39 @@ export function ExpandedPlayer({
                     {queueData.currentlyPlaying && (
                       <>
                         <div className="panel-section-label">再生中</div>
-                        <div className="media-row is-current">
-                          <div className="media-thumb">
+                        <div className="exp-queue-now-card">
+                          {queueData.currentlyPlaying.albumArtUrl && (
+                            <div
+                              className="exp-queue-now-glow"
+                              style={{ backgroundImage: `url(${queueData.currentlyPlaying.albumArtUrl})` }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="media-thumb exp-queue-now-thumb">
                             {queueData.currentlyPlaying.albumArtUrl ? (
                               <img src={queueData.currentlyPlaying.albumArtUrl} alt="" />
                             ) : (
                               <Music2 size={14} />
                             )}
+                            {isPlaying && (
+                              <span className="exp-thumb-eq" aria-hidden="true">
+                                <span className="eq-bars is-playing">
+                                  <i />
+                                  <i />
+                                  <i />
+                                </span>
+                              </span>
+                            )}
                           </div>
                           <div className="media-info">
-                            <div className="media-title">{queueData.currentlyPlaying.name}</div>
+                            <div className="media-title is-accent">
+                              {queueData.currentlyPlaying.name}
+                            </div>
                             <div className="media-sub">{queueData.currentlyPlaying.artists}</div>
                           </div>
+                          <span className="exp-queue-remaining">
+                            -{formatTime(Math.max(0, (queueData.currentlyPlaying.durationMs || durationMs) - displayProgressMs))}
+                          </span>
                         </div>
                       </>
                     )}
@@ -1586,12 +1698,22 @@ export function ExpandedPlayer({
                           : activeLyricIndex >= 0
                             ? 'is-far'
                             : '';
+                    const nextLineMs = lyrics[index + 1]?.timeMs ?? durationMs;
+                    const spanMs = Math.max(800, nextLineMs - line.timeMs);
+                    const lyricProgress = isActive
+                      ? Math.max(0, Math.min(100, ((displayProgressMs - line.timeMs) / spanMs) * 100))
+                      : 0;
                     return (
                       <button
                         key={`${line.timeMs}-${index}`}
                         ref={isActive ? activeLyricRef : null}
                         type="button"
                         className={`lyric-line-btn ${focusClass}`}
+                        style={
+                          isActive
+                            ? ({ '--lyric-progress': `${lyricProgress.toFixed(1)}%` } as React.CSSProperties)
+                            : undefined
+                        }
                         onClick={() => onSeekCommit(line.timeMs)}
                       >
                         <span className="lyric-time">{formatTime(line.timeMs)}</span>

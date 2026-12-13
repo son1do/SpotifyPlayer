@@ -69,7 +69,7 @@ export function App() {
     theme: 'dark',
     uiScale: 1,
     showLyrics: true,
-    enableWebPlayback: true,
+    enableWebPlayback: false,
   });
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
     authenticated: false,

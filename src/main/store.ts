@@ -16,7 +16,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   uiScale: 1,
   showLyrics: true,
-  enableWebPlayback: true,
+  enableWebPlayback: false,
 };
 
 function getSettingsPath(): string {

@@ -43,7 +43,7 @@ let settings: AppSettings = {
   theme: 'dark',
   uiScale: 1,
   showLyrics: true,
-  enableWebPlayback: true,
+  enableWebPlayback: false,
 };
 let isSettingsOpen = false;
 let isOverlayOpen = false;

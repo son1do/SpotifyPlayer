@@ -666,6 +666,15 @@ export function ExpandedPlayer({
         >
           <div className="media-thumb">
             {item.albumArtUrl ? <img src={item.albumArtUrl} alt="" /> : <Music2 size={14} />}
+            {isCurrent && isPlaying && (
+              <span className="exp-thumb-eq" aria-hidden="true">
+                <span className="eq-bars is-playing">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </span>
+            )}
           </div>
           <div className="media-info">
             <div className={`media-title ${isCurrent ? 'is-accent' : ''}`}>{item.name}</div>

@@ -105,11 +105,14 @@ export function MiniPlayer({
           </div>
         </div>
 
-        <div className="mini-meta">
-          <MarqueeText text={track ? track.name : '未再生'} className="mini-title" />
+        <div className="mini-meta" key={track?.id || 'empty'}>
+          <MarqueeText
+            text={track ? track.name : '未再生'}
+            className="mini-title track-fade"
+          />
           <MarqueeText
             text={track ? track.artists : 'Spotify を再生'}
-            className="mini-artist"
+            className="mini-artist track-fade"
           />
         </div>
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FastForward, Repeat, Repeat1, Shuffle, Volume2, VolumeX } from 'lucide-react';
 import { SPOTIFY_REDIRECT_URI } from '../shared/constants';
 import type {
   AppSettings,
@@ -63,6 +64,21 @@ import { extractAccentPalette, type AccentPalette } from './utils/colorExtractor
 const POLL_ACTIVE_MS = 5000;
 const POLL_IDLE_MS = 12000;
 const POLL_SDK_ACTIVE_MS = 15000;
+
+type HudIconType = 'volume' | 'mute' | 'shuffle' | 'repeat' | 'repeat1' | 'seek';
+
+interface HudFeedbackState {
+  id: number;
+  icon: HudIconType;
+  text: string;
+}
+
+function formatHudTime(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${String(sec).padStart(2, '0')}`;
+}
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings>({
@@ -133,6 +149,8 @@ export function App() {
     message: null,
   });
   const [sdkReconnectNonce, setSdkReconnectNonce] = useState(0);
+  const [hudFeedback, setHudFeedback] = useState<HudFeedbackState | null>(null);
+  const [trackTransitionDir, setTrackTransitionDir] = useState<'next' | 'prev' | 'none'>('none');
 
   const lastNonZeroVolumeRef = useRef(50);
   const volumePercentRef = useRef(50);
@@ -151,6 +169,28 @@ export function App() {
   const webPlaybackStatusRef = useRef<WebPlaybackStatus>(webPlaybackStatus);
   const autoSwitchedDeviceIdRef = useRef<string | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const hudTimerRef = useRef<number | null>(null);
+  const hudSeqRef = useRef(0);
+
+  const showHud = useCallback((icon: HudIconType, text: string) => {
+    hudSeqRef.current += 1;
+    setHudFeedback({ id: hudSeqRef.current, icon, text });
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+    }
+    hudTimerRef.current = window.setTimeout(() => {
+      hudTimerRef.current = null;
+      setHudFeedback(null);
+    }, 900);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+      }
+    };
+  }, []);
 
   const openSettingsPanel = useCallback((open: boolean) => {
     setSettingsOpen(open);
@@ -609,10 +649,12 @@ export function App() {
   }, [playback, displayProgressMs, fallbackDeviceId, webPlaybackStatus.deviceId, runPlaybackAction]);
 
   const handlePrevious = useCallback(() => {
+    setTrackTransitionDir('prev');
     void runPlaybackAction(previousTrack);
   }, [runPlaybackAction]);
 
   const handleNext = useCallback(() => {
+    setTrackTransitionDir('next');
     void runPlaybackAction(nextTrack);
   }, [runPlaybackAction]);
 
@@ -646,11 +688,12 @@ export function App() {
     const prevShuffle = playback.shuffleState;
     const nextShuffle = !prevShuffle;
     setPlayback((prev) => (prev ? { ...prev, shuffleState: nextShuffle } : prev));
+    showHud('shuffle', nextShuffle ? 'シャッフル ON' : 'シャッフル OFF');
     void runPlaybackAction(
       () => setShuffleState(nextShuffle),
       () => setPlayback((prev) => (prev ? { ...prev, shuffleState: prevShuffle } : prev))
     );
-  }, [playback, runPlaybackAction]);
+  }, [playback, runPlaybackAction, showHud]);
 
   const handleCycleRepeat = useCallback(() => {
     if (!playback) return;
@@ -662,11 +705,19 @@ export function App() {
           ? 'track'
           : 'off';
     setPlayback((prev) => (prev ? { ...prev, repeatState: nextRepeat } : prev));
+    showHud(
+      nextRepeat === 'track' ? 'repeat1' : 'repeat',
+      nextRepeat === 'context'
+        ? 'リピート: 全曲'
+        : nextRepeat === 'track'
+          ? 'リピート: 1曲'
+          : 'リピート: OFF'
+    );
     void runPlaybackAction(
       () => setRepeatState(nextRepeat),
       () => setPlayback((prev) => (prev ? { ...prev, repeatState: prevRepeat } : prev))
     );
-  }, [playback, runPlaybackAction]);
+  }, [playback, runPlaybackAction, showHud]);
 
   const handleRefreshDevices = useCallback(async () => {
     setDevicesLoading(true);
@@ -755,6 +806,7 @@ export function App() {
 
   const handlePlayTrackUri = useCallback(
     async (uri: string) => {
+      setTrackTransitionDir('next');
       webPlaybackControllerRef.current?.activateElement();
       await runPlaybackAction(() => playTrackUri(uri, fallbackDeviceId));
     },
@@ -763,6 +815,7 @@ export function App() {
 
   const handlePlayContextUri = useCallback(
     async (uri: string) => {
+      setTrackTransitionDir('next');
       webPlaybackControllerRef.current?.activateElement();
       await runPlaybackAction(() => playContextUri(uri, fallbackDeviceId));
     },
@@ -771,6 +824,7 @@ export function App() {
 
   const handlePlayContextTrack = useCallback(
     async (contextUri: string, trackUri: string) => {
+      setTrackTransitionDir('next');
       webPlaybackControllerRef.current?.activateElement();
       await runPlaybackAction(() => playContextTrack(contextUri, trackUri, fallbackDeviceId));
     },
@@ -799,8 +853,13 @@ export function App() {
       setIsSeeking(false);
       const prevProgress = playbackRef.current?.progressMs ?? displayProgressMs;
       const prevFetchedAt = playbackRef.current?.fetchedAt ?? Date.now();
+      const durationMs = playbackRef.current?.track?.durationMs ?? 0;
       setDisplayProgressMs(ms);
       setPlayback((prev) => (prev ? { ...prev, progressMs: ms, fetchedAt: Date.now() } : prev));
+      showHud(
+        'seek',
+        durationMs > 0 ? `${formatHudTime(ms)} / ${formatHudTime(durationMs)}` : formatHudTime(ms)
+      );
       void runPlaybackAction(
         () => seekPlayback(ms),
         () => {
@@ -811,7 +870,7 @@ export function App() {
         }
       );
     },
-    [displayProgressMs, runPlaybackAction]
+    [displayProgressMs, runPlaybackAction, showHud]
   );
 
   // Guard against stuck isSeeking if a player view unmounts mid-drag
@@ -934,16 +993,19 @@ export function App() {
     (deltaY: number) => {
       if (!playback || !playback.supportsVolume) return;
       const step = deltaY < 0 ? 5 : -5;
-      handleVolumeChange(volumePercentRef.current + step);
+      const nextVol = Math.max(0, Math.min(100, Math.round(volumePercentRef.current + step)));
+      handleVolumeChange(nextVol);
+      showHud(nextVol === 0 ? 'mute' : 'volume', nextVol === 0 ? 'ミュート' : `${nextVol}%`);
     },
-    [playback, handleVolumeChange]
+    [playback, handleVolumeChange, showHud]
   );
 
   const handleToggleMute = useCallback(() => {
     const current = volumePercentRef.current;
     const nextVolume = current === 0 ? lastNonZeroVolumeRef.current || 50 : 0;
     handleVolumeCommit(nextVolume);
-  }, [handleVolumeCommit]);
+    showHud(nextVolume === 0 ? 'mute' : 'volume', nextVolume === 0 ? 'ミュート' : `${nextVolume}%`);
+  }, [handleVolumeCommit, showHud]);
 
   const handleToggleLike = useCallback(async () => {
     const trackId = playback?.track?.id;
@@ -1115,7 +1177,7 @@ export function App() {
 
   return (
     <div
-      className={`player-shell theme-${settings.theme} mode-${settingsOpen ? 'settings' : settings.viewMode} ${clickThrough.enabled ? 'is-click-through' : ''}`}
+      className={`player-shell theme-${settings.theme} mode-${settingsOpen ? 'settings' : settings.viewMode} track-dir-${trackTransitionDir} ${clickThrough.enabled ? 'is-click-through' : ''}`}
       style={dynamicStyle}
     >
       {clickThrough.enabled && !settingsOpen && (
@@ -1123,8 +1185,38 @@ export function App() {
           クリック透過中 ・ {clickThrough.shortcut} で解除
         </div>
       )}
+      {hudFeedback && !settingsOpen && (
+        <div key={hudFeedback.id} className="floating-hud" aria-live="polite">
+          <span className="floating-hud-icon" aria-hidden="true">
+            {hudFeedback.icon === 'mute' ? (
+              <VolumeX size={13} />
+            ) : hudFeedback.icon === 'volume' ? (
+              <Volume2 size={13} />
+            ) : hudFeedback.icon === 'shuffle' ? (
+              <Shuffle size={13} />
+            ) : hudFeedback.icon === 'repeat1' ? (
+              <Repeat1 size={13} />
+            ) : hudFeedback.icon === 'repeat' ? (
+              <Repeat size={13} />
+            ) : (
+              <FastForward size={13} />
+            )}
+          </span>
+          <span className="floating-hud-text">{hudFeedback.text}</span>
+        </div>
+      )}
       {!settingsOpen && settings.backgroundEffect === 'cosmic' && (
-        <CosmicBackdrop isPlaying={Boolean(playback?.isPlaying)} theme={settings.theme} />
+        <CosmicBackdrop
+          isPlaying={Boolean(playback?.isPlaying)}
+          theme={settings.theme}
+          accentColor={
+            accentPalette
+              ? settings.theme === 'light'
+                ? accentPalette.accentLight
+                : accentPalette.accent
+              : null
+          }
+        />
       )}
       {!settingsOpen &&
         settings.theme !== 'amoled' &&

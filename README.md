@@ -80,6 +80,12 @@ npm run dev
 npm run typecheck
 ```
 
+自動テスト（Vitest）：
+
+```powershell
+npm test
+```
+
 Windows ポータブル版 `.exe` のビルド：
 
 ```powershell

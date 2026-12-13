@@ -1197,10 +1197,10 @@ body,
 .lyrics-scroll {
   position: relative;
   gap: 5px;
-  padding: 22px 6px;
+  padding: 12px 6px;
   overflow-x: hidden;
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%);
 }
 
 .lyric-line-btn {
@@ -1208,46 +1208,72 @@ body,
   align-items: baseline;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 8px 6px 10px;
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-family: inherit;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 12.5px;
+  line-height: 1.5;
   text-align: left;
   cursor: pointer;
   transition:
     background 140ms ease,
     color 160ms ease,
-    opacity 220ms ease,
-    filter 220ms ease;
+    opacity 200ms ease;
 }
 
 .lyric-line-btn.is-near {
-  opacity: 0.66;
-  filter: blur(0.35px);
+  opacity: 0.78;
 }
 
 .lyric-line-btn.is-far {
-  opacity: 0.36;
-  filter: blur(0.9px);
+  opacity: 0.56;
 }
 
 .lyric-line-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
   opacity: 1;
-  filter: none;
 }
 
 .lyric-line-btn.is-active {
-  background: var(--bg-elevated);
-  color: var(--accent);
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text-primary);
   font-weight: 700;
   opacity: 1;
-  filter: none;
+}
+
+.theme-light .lyric-line-btn.is-active {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.lyric-line-btn.is-active .lyric-time {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.expanded-right .lyrics-scroll {
+  padding: 10px 6px;
+  gap: 3px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.theme-light .expanded-right .lyrics-scroll {
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.expanded-right .lyric-line-btn {
+  padding: 8px 10px 8px 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.expanded-right .lyric-line-btn.is-active {
+  font-size: 15px;
 }
 
 .lyric-time {

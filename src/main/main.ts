@@ -185,11 +185,14 @@ function applyWindowSize(): void {
     Math.min(currentBounds.y, workArea.y + workArea.height - height)
   );
   mainWindow.webContents.setZoomFactor(settings.uiScale || 1);
+  mainWindow.setResizable(true);
   mainWindow.setMinimumSize(0, 0);
   mainWindow.setMaximumSize(9999, 9999);
   mainWindow.setBounds({ x: clampedX, y: clampedY, width, height }, false);
   mainWindow.setMinimumSize(width, height);
   mainWindow.setMaximumSize(width, height);
+  mainWindow.setResizable(false);
+  mainWindow.webContents.invalidate();
 }
 
 function isPositionVisible(x: number, y: number, width: number, height: number): boolean {

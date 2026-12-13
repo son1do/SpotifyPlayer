@@ -299,6 +299,8 @@ export function FullPlayer({
           <ChevronDown size={11} className="device-chevron" />
         </button>
 
+        <div className="top-bar-spacer drag-region" aria-hidden="true" />
+
         <div className="window-actions no-drag">
           <button
             type="button"

@@ -31,6 +31,7 @@ interface SettingsViewProps {
   uiScale: UiScale;
   showLyrics: boolean;
   enableWebPlayback: boolean;
+  autoSwitchWebPlayback: boolean;
   widevineStatus: WidevineStatus;
   webPlaybackStatus: WebPlaybackStatus;
   authStatus: AuthStatus;
@@ -47,6 +48,7 @@ interface SettingsViewProps {
   onChangeUiScale: (scale: UiScale) => Promise<void>;
   onToggleShowLyrics: () => Promise<void>;
   onToggleWebPlayback: () => Promise<void>;
+  onToggleAutoSwitchWebPlayback: () => Promise<void>;
   onActivateWebPlayback: () => Promise<void>;
   onCheckUpdates: () => Promise<void>;
   onLogin: (clientId: string) => Promise<void>;
@@ -90,6 +92,7 @@ export function SettingsView({
   uiScale,
   showLyrics,
   enableWebPlayback,
+  autoSwitchWebPlayback,
   widevineStatus,
   webPlaybackStatus,
   authStatus,
@@ -106,6 +109,7 @@ export function SettingsView({
   onChangeUiScale,
   onToggleShowLyrics,
   onToggleWebPlayback,
+  onToggleAutoSwitchWebPlayback,
   onActivateWebPlayback,
   onCheckUpdates,
   onLogin,
@@ -280,6 +284,20 @@ export function SettingsView({
           <div className="web-playback-sub">
             Widevine: {widevineStatus.ready ? '準備完了' : '未準備'} ({widevineStatus.detail})
           </div>
+          {enableWebPlayback && (
+            <div className="web-playback-sub-toggle">
+              <span className="web-playback-sub-label">接続時に自動で再生先へ切替</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoSwitchWebPlayback}
+                className={`switch-btn is-compact ${autoSwitchWebPlayback ? 'is-on' : ''}`}
+                onClick={() => void onToggleAutoSwitchWebPlayback()}
+              >
+                <span className="switch-thumb" />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="field-group">

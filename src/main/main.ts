@@ -60,6 +60,7 @@ let settings: AppSettings = {
   uiScale: 1,
   showLyrics: true,
   enableWebPlayback: false,
+  autoSwitchWebPlayback: true,
   volumePercent: 50,
 };
 let isSettingsOpen = false;
@@ -534,6 +535,12 @@ function registerIpcHandlers(): void {
     settings = { ...settings, enableWebPlayback: Boolean(enabled) };
     saveSettings(settings);
     return settings.enableWebPlayback;
+  });
+
+  ipcMain.handle('settings:setAutoSwitchWebPlayback', (_event, enabled: boolean) => {
+    settings = { ...settings, autoSwitchWebPlayback: Boolean(enabled) };
+    saveSettings(settings);
+    return settings.autoSwitchWebPlayback;
   });
 
   ipcMain.handle('settings:setVolumePercent', (_event, volume: number) => {

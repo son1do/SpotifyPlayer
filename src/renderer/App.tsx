@@ -75,6 +75,7 @@ export function App() {
     uiScale: 1,
     showLyrics: true,
     enableWebPlayback: false,
+    autoSwitchWebPlayback: true,
     volumePercent: 50,
   });
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
@@ -148,6 +149,7 @@ export function App() {
   const webPlaybackDeviceIdRef = useRef<string | null>(null);
   const webPlaybackControllerRef = useRef<WebPlaybackController | null>(null);
   const webPlaybackStatusRef = useRef<WebPlaybackStatus>(webPlaybackStatus);
+  const autoSwitchedDeviceIdRef = useRef<string | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
 
   const openSettingsPanel = useCallback((open: boolean) => {
@@ -401,6 +403,58 @@ export function App() {
       webPlaybackDeviceIdRef.current = null;
     };
   }, [initialized, authStatus.authenticated, settings.enableWebPlayback, sdkReconnectNonce]);
+
+  // Auto-switch active device to built-in player when ready and nothing else is playing
+  useEffect(() => {
+    const deviceId = webPlaybackStatus.deviceId;
+    if (
+      !initialized ||
+      !authStatus.authenticated ||
+      !settings.enableWebPlayback ||
+      !settings.autoSwitchWebPlayback ||
+      webPlaybackStatus.state !== 'ready' ||
+      !deviceId
+    ) {
+      if (!settings.enableWebPlayback || !deviceId) {
+        autoSwitchedDeviceIdRef.current = null;
+      }
+      return;
+    }
+
+    if (autoSwitchedDeviceIdRef.current === deviceId) return;
+    if (getRateLimitRemainingSeconds() > 0) return;
+
+    autoSwitchedDeviceIdRef.current = deviceId;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const current = playbackRef.current ?? (await getPlaybackState());
+        if (cancelled) return;
+        if (current?.deviceId === deviceId || current?.isPlaying) {
+          return;
+        }
+        await transferPlayback(deviceId, false);
+        if (!cancelled) {
+          void refreshPlayback();
+        }
+      } catch {
+        // Silently ignore auto-transfer failures so normal playback is unaffected
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    initialized,
+    authStatus.authenticated,
+    settings.enableWebPlayback,
+    settings.autoSwitchWebPlayback,
+    webPlaybackStatus.state,
+    webPlaybackStatus.deviceId,
+    refreshPlayback,
+  ]);
 
   // Auto-reconnect on network recovery or OS sleep resume
   useEffect(() => {
@@ -971,6 +1025,13 @@ export function App() {
     setSettings((prev) => ({ ...prev, enableWebPlayback: updated }));
   }, [settings.enableWebPlayback]);
 
+  const handleToggleAutoSwitchWebPlayback = useCallback(async () => {
+    const updated = await window.electronAPI.setAutoSwitchWebPlayback(
+      !settings.autoSwitchWebPlayback
+    );
+    setSettings((prev) => ({ ...prev, autoSwitchWebPlayback: updated }));
+  }, [settings.autoSwitchWebPlayback]);
+
   const handleActivateWebPlayback = useCallback(async () => {
     if (!webPlaybackStatus.deviceId) return;
     webPlaybackControllerRef.current?.activateElement();
@@ -1094,6 +1155,7 @@ export function App() {
             uiScale={settings.uiScale}
             showLyrics={settings.showLyrics}
             enableWebPlayback={settings.enableWebPlayback}
+            autoSwitchWebPlayback={settings.autoSwitchWebPlayback}
             widevineStatus={widevineStatus}
             webPlaybackStatus={webPlaybackStatus}
             authStatus={authStatus}
@@ -1110,6 +1172,7 @@ export function App() {
             onChangeUiScale={handleChangeUiScale}
             onToggleShowLyrics={handleToggleShowLyrics}
             onToggleWebPlayback={handleToggleWebPlayback}
+            onToggleAutoSwitchWebPlayback={handleToggleAutoSwitchWebPlayback}
             onActivateWebPlayback={handleActivateWebPlayback}
             onCheckUpdates={handleCheckUpdates}
             onLogin={handleLogin}

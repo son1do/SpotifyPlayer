@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   uiScale: 1,
   showLyrics: true,
   enableWebPlayback: false,
+  autoSwitchWebPlayback: true,
   volumePercent: 50,
 };
 
@@ -94,6 +95,10 @@ export function loadSettings(): AppSettings {
           typeof parsed.enableWebPlayback === 'boolean'
             ? parsed.enableWebPlayback
             : DEFAULT_SETTINGS.enableWebPlayback,
+        autoSwitchWebPlayback:
+          typeof parsed.autoSwitchWebPlayback === 'boolean'
+            ? parsed.autoSwitchWebPlayback
+            : DEFAULT_SETTINGS.autoSwitchWebPlayback,
         volumePercent:
           typeof parsed.volumePercent === 'number' && Number.isFinite(parsed.volumePercent)
             ? Math.max(0, Math.min(100, Math.round(parsed.volumePercent)))

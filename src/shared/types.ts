@@ -19,6 +19,7 @@ export interface AppSettings {
   uiScale: UiScale;
   showLyrics: boolean;
   enableWebPlayback: boolean;
+  autoSwitchWebPlayback: boolean;
   volumePercent: number;
   windowPosition?: WindowPosition;
 }
@@ -136,6 +137,7 @@ export interface ElectronAPI {
   setUiScale: (scale: UiScale) => Promise<UiScale>;
   setShowLyrics: (show: boolean) => Promise<boolean>;
   setEnableWebPlayback: (enabled: boolean) => Promise<boolean>;
+  setAutoSwitchWebPlayback: (enabled: boolean) => Promise<boolean>;
   setVolumePercent: (volume: number) => Promise<number>;
   getWidevineStatus: () => Promise<WidevineStatus>;
   setSettingsOpen: (open: boolean) => Promise<void>;

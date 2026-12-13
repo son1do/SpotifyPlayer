@@ -1,5 +1,14 @@
 import * as electron from 'electron';
-import { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  nativeTheme,
+  powerMonitor,
+  screen,
+  shell,
+} from 'electron';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -7,7 +16,9 @@ import { SPOTIFY_REDIRECT_URI, WINDOW_SIZES } from '../shared/constants';
 import type {
   AppSettings,
   AuthStatus,
+  BackgroundEffect,
   ClickThroughState,
+  StartupViewMode,
   ThemeMode,
   ThumbarCommand,
   ThumbarState,
@@ -43,7 +54,9 @@ let settings: AppSettings = {
   clientId: '',
   alwaysOnTop: true,
   viewMode: 'normal',
+  startupViewMode: 'last',
   theme: 'dark',
+  backgroundEffect: 'aurora',
   uiScale: 1,
   showLyrics: true,
   enableWebPlayback: false,
@@ -355,6 +368,9 @@ function getAuthStatus(): AuthStatus {
 
 function createWindow(): void {
   settings = loadSettings();
+  if (settings.startupViewMode !== 'last') {
+    settings = { ...settings, viewMode: settings.startupViewMode };
+  }
   isSettingsOpen = !isAuthenticated();
   const initialSize = getTargetWindowSize();
 
@@ -465,6 +481,18 @@ function registerIpcHandlers(): void {
     return settings.viewMode;
   });
 
+  ipcMain.handle('settings:setStartupViewMode', (_event, mode: StartupViewMode) => {
+    settings = {
+      ...settings,
+      startupViewMode:
+        mode === 'normal' || mode === 'mini' || mode === 'cover' || mode === 'expanded'
+          ? mode
+          : 'last',
+    };
+    saveSettings(settings);
+    return settings.startupViewMode;
+  });
+
   ipcMain.handle('settings:setTheme', (_event, theme: ThemeMode) => {
     settings = {
       ...settings,
@@ -473,6 +501,16 @@ function registerIpcHandlers(): void {
     };
     saveSettings(settings);
     return settings.theme;
+  });
+
+  ipcMain.handle('settings:setBackgroundEffect', (_event, effect: BackgroundEffect) => {
+    settings = {
+      ...settings,
+      backgroundEffect:
+        effect === 'cosmic' || effect === 'static' ? effect : 'aurora',
+    };
+    saveSettings(settings);
+    return settings.backgroundEffect;
   });
 
   ipcMain.handle('settings:setUiScale', (_event, scale: UiScale) => {
@@ -605,6 +643,12 @@ if (!gotSingleInstanceLock) {
 
     nativeTheme.on('updated', () => {
       applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
+    });
+
+    powerMonitor.on('resume', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('system:resumed');
+      }
     });
 
     globalShortcut.register(CLICK_THROUGH_SHORTCUT, () => {

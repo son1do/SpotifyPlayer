@@ -13,7 +13,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   clientId: '',
   alwaysOnTop: true,
   viewMode: 'normal',
+  startupViewMode: 'last',
   theme: 'dark',
+  backgroundEffect: 'aurora',
   uiScale: 1,
   showLyrics: true,
   enableWebPlayback: false,
@@ -67,10 +69,21 @@ export function loadSettings(): AppSettings {
           parsed.viewMode === 'expanded'
             ? parsed.viewMode
             : 'normal',
+        startupViewMode:
+          parsed.startupViewMode === 'normal' ||
+          parsed.startupViewMode === 'mini' ||
+          parsed.startupViewMode === 'cover' ||
+          parsed.startupViewMode === 'expanded'
+            ? parsed.startupViewMode
+            : 'last',
         theme:
           parsed.theme === 'light' || parsed.theme === 'amoled' || parsed.theme === 'vibrant'
             ? parsed.theme
             : DEFAULT_SETTINGS.theme,
+        backgroundEffect:
+          parsed.backgroundEffect === 'cosmic' || parsed.backgroundEffect === 'static'
+            ? parsed.backgroundEffect
+            : DEFAULT_SETTINGS.backgroundEffect,
         uiScale:
           parsed.uiScale === 0.9 || parsed.uiScale === 1.15 ? parsed.uiScale : DEFAULT_SETTINGS.uiScale,
         showLyrics:

@@ -1,4 +1,6 @@
 export type ViewMode = 'normal' | 'cover' | 'mini' | 'expanded';
+export type StartupViewMode = 'last' | ViewMode;
+export type BackgroundEffect = 'aurora' | 'cosmic' | 'static';
 export type ThemeMode = 'dark' | 'light' | 'amoled' | 'vibrant';
 export type UiScale = 0.9 | 1 | 1.15;
 
@@ -11,7 +13,9 @@ export interface AppSettings {
   clientId: string;
   alwaysOnTop: boolean;
   viewMode: ViewMode;
+  startupViewMode: StartupViewMode;
   theme: ThemeMode;
+  backgroundEffect: BackgroundEffect;
   uiScale: UiScale;
   showLyrics: boolean;
   enableWebPlayback: boolean;
@@ -126,7 +130,9 @@ export interface ElectronAPI {
   setClientId: (clientId: string) => Promise<AppSettings>;
   setAlwaysOnTop: (value: boolean) => Promise<boolean>;
   setViewMode: (mode: ViewMode) => Promise<ViewMode>;
+  setStartupViewMode: (mode: StartupViewMode) => Promise<StartupViewMode>;
   setTheme: (theme: ThemeMode) => Promise<ThemeMode>;
+  setBackgroundEffect: (effect: BackgroundEffect) => Promise<BackgroundEffect>;
   setUiScale: (scale: UiScale) => Promise<UiScale>;
   setShowLyrics: (show: boolean) => Promise<boolean>;
   setEnableWebPlayback: (enabled: boolean) => Promise<boolean>;
@@ -139,6 +145,7 @@ export interface ElectronAPI {
   onClickThroughChanged: (callback: (state: ClickThroughState) => void) => () => void;
   updateThumbarState: (state: ThumbarState) => Promise<void>;
   onThumbarCommand: (callback: (command: ThumbarCommand) => void) => () => void;
+  onSystemResumed: (callback: () => void) => () => void;
   getAppVersion: () => Promise<string>;
   checkForUpdates: () => Promise<UpdateInfo>;
   minimizeWindow: () => Promise<void>;

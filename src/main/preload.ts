@@ -2,8 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AppSettings,
   AuthStatus,
+  BackgroundEffect,
   ClickThroughState,
   ElectronAPI,
+  StartupViewMode,
   ThemeMode,
   ThumbarCommand,
   ThumbarState,
@@ -21,8 +23,12 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('window:setAlwaysOnTop', value) as Promise<boolean>,
   setViewMode: (mode: ViewMode) =>
     ipcRenderer.invoke('window:setViewMode', mode) as Promise<ViewMode>,
+  setStartupViewMode: (mode: StartupViewMode) =>
+    ipcRenderer.invoke('settings:setStartupViewMode', mode) as Promise<StartupViewMode>,
   setTheme: (theme: ThemeMode) =>
     ipcRenderer.invoke('settings:setTheme', theme) as Promise<ThemeMode>,
+  setBackgroundEffect: (effect: BackgroundEffect) =>
+    ipcRenderer.invoke('settings:setBackgroundEffect', effect) as Promise<BackgroundEffect>,
   setUiScale: (scale: UiScale) =>
     ipcRenderer.invoke('settings:setUiScale', scale) as Promise<UiScale>,
   setShowLyrics: (show: boolean) =>
@@ -59,6 +65,15 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('thumbar:command', listener);
     return () => {
       ipcRenderer.removeListener('thumbar:command', listener);
+    };
+  },
+  onSystemResumed: (callback: () => void) => {
+    const listener = () => {
+      callback();
+    };
+    ipcRenderer.on('system:resumed', listener);
+    return () => {
+      ipcRenderer.removeListener('system:resumed', listener);
     };
   },
   getAppVersion: () => ipcRenderer.invoke('app:getVersion') as Promise<string>,

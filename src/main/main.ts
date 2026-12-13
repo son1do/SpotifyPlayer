@@ -52,6 +52,8 @@ let settings: AppSettings = {
 let isSettingsOpen = false;
 let isOverlayOpen = false;
 let isClickThrough = false;
+let isProgrammaticMove = false;
+let programmaticMoveTimer: NodeJS.Timeout | null = null;
 let lastThumbarState: ThumbarState = { canControl: false, isPlaying: false };
 let moveSaveTimer: NodeJS.Timeout | null = null;
 
@@ -175,15 +177,28 @@ function applyWindowSize(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const { width, height } = getTargetWindowSize();
   const currentBounds = mainWindow.getBounds();
-  const { workArea } = screen.getDisplayMatching(currentBounds);
+  const baseX = settings.windowPosition?.x ?? currentBounds.x;
+  const baseY = settings.windowPosition?.y ?? currentBounds.y;
+  const { workArea } = screen.getDisplayMatching({
+    x: baseX,
+    y: baseY,
+    width: currentBounds.width,
+    height: currentBounds.height,
+  });
   const clampedX = Math.max(
     workArea.x,
-    Math.min(currentBounds.x, workArea.x + workArea.width - width)
+    Math.min(baseX, workArea.x + workArea.width - width)
   );
   const clampedY = Math.max(
     workArea.y,
-    Math.min(currentBounds.y, workArea.y + workArea.height - height)
+    Math.min(baseY, workArea.y + workArea.height - height)
   );
+  isProgrammaticMove = true;
+  if (programmaticMoveTimer) clearTimeout(programmaticMoveTimer);
+  if (moveSaveTimer) {
+    clearTimeout(moveSaveTimer);
+    moveSaveTimer = null;
+  }
   mainWindow.webContents.setZoomFactor(settings.uiScale || 1);
   mainWindow.setResizable(true);
   mainWindow.setMinimumSize(0, 0);
@@ -193,6 +208,10 @@ function applyWindowSize(): void {
   mainWindow.setMaximumSize(width, height);
   mainWindow.setResizable(false);
   mainWindow.webContents.invalidate();
+  programmaticMoveTimer = setTimeout(() => {
+    isProgrammaticMove = false;
+    programmaticMoveTimer = null;
+  }, 150);
 }
 
 function isPositionVisible(x: number, y: number, width: number, height: number): boolean {
@@ -393,10 +412,10 @@ function createWindow(): void {
   });
 
   mainWindow.on('move', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow || mainWindow.isDestroyed() || isProgrammaticMove) return;
     if (moveSaveTimer) clearTimeout(moveSaveTimer);
     moveSaveTimer = setTimeout(() => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (!mainWindow || mainWindow.isDestroyed() || isProgrammaticMove) return;
       const [x, y] = mainWindow.getPosition();
       settings = { ...settings, windowPosition: { x, y } };
       saveSettings(settings);

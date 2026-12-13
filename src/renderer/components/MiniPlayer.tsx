@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Heart,
-  Maximize2,
   Music2,
   Pause,
   Pin,
@@ -11,8 +10,9 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
-import type { SpotifyPlaybackState } from '../../shared/types';
+import type { SpotifyPlaybackState, ViewMode } from '../../shared/types';
 import { MarqueeText } from './MarqueeText';
+import { ViewModeMenu } from './ViewModeMenu';
 
 interface MiniPlayerProps {
   playback: SpotifyPlaybackState | null;
@@ -28,7 +28,7 @@ interface MiniPlayerProps {
   onVolumeWheel: (deltaY: number) => void;
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
-  onSwitchToNormal: () => void;
+  onChangeViewMode: (mode: ViewMode) => void;
   onClose: () => void;
 }
 
@@ -46,7 +46,7 @@ export function MiniPlayer({
   onVolumeWheel,
   onToggleLike,
   onToggleAlwaysOnTop,
-  onSwitchToNormal,
+  onChangeViewMode,
   onClose,
 }: MiniPlayerProps) {
   const [heartBurst, setHeartBurst] = useState(false);
@@ -191,15 +191,11 @@ export function MiniPlayer({
             >
               {alwaysOnTop ? <Pin size={11} /> : <PinOff size={11} />}
             </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onSwitchToNormal}
-              title="通常モードに戻す"
-              aria-label="通常モードに戻す"
-            >
-              <Maximize2 size={11} />
-            </button>
+            <ViewModeMenu
+              currentMode="mini"
+              variant="mini"
+              onChangeMode={onChangeViewMode}
+            />
             <button
               type="button"
               className="icon-btn close-btn"

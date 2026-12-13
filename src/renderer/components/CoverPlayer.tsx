@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Heart,
-  LayoutList,
   Lock,
-  Minimize2,
   Music2,
-  PanelRightOpen,
   Pause,
   Pin,
   PinOff,
@@ -15,8 +12,9 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
-import type { SpotifyPlaybackState } from '../../shared/types';
+import type { SpotifyPlaybackState, ViewMode } from '../../shared/types';
 import { MarqueeText } from './MarqueeText';
+import { ViewModeMenu } from './ViewModeMenu';
 
 interface CoverPlayerProps {
   playback: SpotifyPlaybackState | null;
@@ -37,9 +35,7 @@ interface CoverPlayerProps {
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
   onToggleClickThrough: () => void;
-  onSwitchToExpanded: () => void;
-  onSwitchToNormal: () => void;
-  onSwitchToMini: () => void;
+  onChangeViewMode: (mode: ViewMode) => void;
   onOpenSettings: () => void;
   onClose: () => void;
 }
@@ -63,9 +59,7 @@ export function CoverPlayer({
   onToggleLike,
   onToggleAlwaysOnTop,
   onToggleClickThrough,
-  onSwitchToExpanded,
-  onSwitchToNormal,
-  onSwitchToMini,
+  onChangeViewMode,
   onOpenSettings,
   onClose,
 }: CoverPlayerProps) {
@@ -152,33 +146,11 @@ export function CoverPlayer({
           >
             {alwaysOnTop ? <Pin size={12} /> : <PinOff size={12} />}
           </button>
-          <button
-            type="button"
-            className="icon-btn cover-icon-btn"
-            onClick={onSwitchToExpanded}
-            title="大画面モード（検索・選曲）に切り替え"
-            aria-label="大画面モードに切り替え"
-          >
-            <PanelRightOpen size={12} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn cover-icon-btn"
-            onClick={onSwitchToNormal}
-            title="通常モードに戻す"
-            aria-label="通常モードに戻す"
-          >
-            <LayoutList size={12} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn cover-icon-btn"
-            onClick={onSwitchToMini}
-            title="ミニモードに切り替え"
-            aria-label="ミニモードに切り替え"
-          >
-            <Minimize2 size={12} />
-          </button>
+          <ViewModeMenu
+            currentMode="cover"
+            variant="cover"
+            onChangeMode={onChangeViewMode}
+          />
           <button
             type="button"
             className="icon-btn cover-icon-btn settings-icon-btn"

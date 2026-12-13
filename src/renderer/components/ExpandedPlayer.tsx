@@ -7,10 +7,8 @@ import {
   FolderPlus,
   Heart,
   Laptop,
-  LayoutList,
   ListPlus,
   Lock,
-  Minimize2,
   Minus,
   Music2,
   Pause,
@@ -42,6 +40,7 @@ import type {
   SpotifyQueueData,
   SpotifySearchType,
   SpotifyTrack,
+  ViewMode,
 } from '../../shared/types';
 import type { LyricLine } from '../api/lyricsClient';
 import {
@@ -54,6 +53,7 @@ import {
   SpotifyApiError,
 } from '../api/spotifyClient';
 import { MarqueeText } from './MarqueeText';
+import { ViewModeMenu } from './ViewModeMenu';
 import { WaveformSeekBar } from './WaveformSeekBar';
 
 type ExplorerTab = 'search' | 'playlists' | 'liked' | 'recent' | 'queue' | 'lyrics';
@@ -124,9 +124,7 @@ interface ExpandedPlayerProps {
   onToggleLike: () => void;
   onToggleAlwaysOnTop: () => void;
   onToggleClickThrough: () => void;
-  onSwitchToNormal: () => void;
-  onSwitchToCover: () => void;
-  onSwitchToMini: () => void;
+  onChangeViewMode: (mode: ViewMode) => void;
   onOpenSettings: () => void;
   onMinimize: () => void;
   onClose: () => void;
@@ -207,9 +205,7 @@ export function ExpandedPlayer({
   onToggleLike,
   onToggleAlwaysOnTop,
   onToggleClickThrough,
-  onSwitchToNormal,
-  onSwitchToCover,
-  onSwitchToMini,
+  onChangeViewMode,
   onOpenSettings,
   onMinimize,
   onClose,
@@ -753,33 +749,7 @@ export function ExpandedPlayer({
           >
             {alwaysOnTop ? <Pin size={13} /> : <PinOff size={13} />}
           </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onSwitchToNormal}
-            title="通常モードに戻す"
-            aria-label="通常モードに戻す"
-          >
-            <LayoutList size={13} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onSwitchToCover}
-            title="カバーカードモードに切り替え"
-            aria-label="カバーカードモードに切り替え"
-          >
-            <Disc3 size={13} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onSwitchToMini}
-            title="ミニモードに切り替え"
-            aria-label="ミニモードに切り替え"
-          >
-            <Minimize2 size={13} />
-          </button>
+          <ViewModeMenu currentMode="expanded" onChangeMode={onChangeViewMode} />
           <button
             type="button"
             className="icon-btn settings-icon-btn"

@@ -3,17 +3,13 @@ import {
   Captions,
   Check,
   ChevronDown,
-  Disc3,
   Heart,
   Laptop,
   Library,
   ListMusic,
   Lock,
-  Minimize2,
   Minus,
-  MoreHorizontal,
   Music2,
-  PanelRightOpen,
   Pause,
   Pin,
   PinOff,
@@ -38,9 +34,11 @@ import type {
   SpotifyPlaylist,
   SpotifyQueueData,
   SpotifyTrack,
+  ViewMode,
 } from '../../shared/types';
 import type { LyricLine } from '../api/lyricsClient';
 import { MarqueeText } from './MarqueeText';
+import { ViewModeMenu } from './ViewModeMenu';
 import { WaveformSeekBar } from './WaveformSeekBar';
 
 type OverlayPanel = 'none' | 'devices' | 'lyrics' | 'queue' | 'library';
@@ -96,9 +94,7 @@ interface FullPlayerProps {
   onToggleAlwaysOnTop: () => void;
   onToggleClickThrough: () => void;
   onToggleShowLyrics: () => void;
-  onSwitchToExpanded: () => void;
-  onSwitchToCover: () => void;
-  onSwitchToMini: () => void;
+  onChangeViewMode: (mode: ViewMode) => void;
   onOpenSettings: () => void;
   onMinimize: () => void;
   onClose: () => void;
@@ -170,15 +166,12 @@ export function FullPlayer({
   onToggleAlwaysOnTop,
   onToggleClickThrough,
   onToggleShowLyrics,
-  onSwitchToExpanded,
-  onSwitchToCover,
-  onSwitchToMini,
+  onChangeViewMode,
   onOpenSettings,
   onMinimize,
   onClose,
 }: FullPlayerProps) {
   const [activePanel, setActivePanel] = useState<OverlayPanel>('none');
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('playlists');
   const [heartBurst, setHeartBurst] = useState(false);
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -196,25 +189,21 @@ export function FullPlayer({
   }, [isLiked]);
 
   const setPanel = (next: OverlayPanel) => {
-    setMoreMenuOpen(false);
     setActivePanel(next);
     onOverlayChange(next !== 'none');
   };
 
   useEffect(() => {
-    if (activePanel === 'none' && !moreMenuOpen) return;
+    if (activePanel === 'none') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setMoreMenuOpen(false);
-        if (activePanel !== 'none') {
-          setActivePanel('none');
-          onOverlayChange(false);
-        }
+        setActivePanel('none');
+        onOverlayChange(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activePanel, moreMenuOpen, onOverlayChange]);
+  }, [activePanel, onOverlayChange]);
 
   useEffect(() => {
     return () => {
@@ -289,7 +278,7 @@ export function FullPlayer({
     <div
       className="full-player drag-region"
       onWheel={(e) => {
-        if (activePanel === 'none' && !moreMenuOpen) {
+        if (activePanel === 'none') {
           onVolumeWheel(e.deltaY);
         }
       }}
@@ -357,25 +346,21 @@ export function FullPlayer({
           </button>
           <button
             type="button"
-            className="icon-btn"
-            onClick={() => {
+            className={`icon-btn ${clickThroughEnabled ? 'is-active' : ''}`}
+            onClick={onToggleClickThrough}
+            title={`クリック透過ロック (${clickThroughShortcut} で切替)`}
+            aria-label="クリック透過ロックを切り替え"
+          >
+            <Lock size={12} />
+          </button>
+          <ViewModeMenu
+            currentMode="normal"
+            onBeforeOpen={() => setPanel('none')}
+            onChangeMode={(mode) => {
               setPanel('none');
-              onSwitchToExpanded();
+              onChangeViewMode(mode);
             }}
-            title="大画面モード（検索・選曲）に切り替え"
-            aria-label="大画面モードに切り替え"
-          >
-            <PanelRightOpen size={13} />
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${moreMenuOpen || clickThroughEnabled ? 'is-active' : ''}`}
-            onClick={() => setMoreMenuOpen((prev) => !prev)}
-            title="その他の表示モード・ロック"
-            aria-label="その他のメニューを開く"
-          >
-            <MoreHorizontal size={13} />
-          </button>
+          />
           <button
             type="button"
             className="icon-btn settings-icon-btn"
@@ -617,49 +602,6 @@ export function FullPlayer({
             />
           </div>
         </button>
-      )}
-
-      {moreMenuOpen && (
-        <div className="top-more-backdrop no-drag" onClick={() => setMoreMenuOpen(false)}>
-          <div className="top-more-menu" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="top-more-item"
-              onClick={() => {
-                setMoreMenuOpen(false);
-                setPanel('none');
-                onSwitchToCover();
-              }}
-            >
-              <Disc3 size={13} />
-              <span>カバーカードモード</span>
-            </button>
-            <button
-              type="button"
-              className="top-more-item"
-              onClick={() => {
-                setMoreMenuOpen(false);
-                setPanel('none');
-                onSwitchToMini();
-              }}
-            >
-              <Minimize2 size={13} />
-              <span>ミニモード</span>
-            </button>
-            <button
-              type="button"
-              className={`top-more-item ${clickThroughEnabled ? 'is-active' : ''}`}
-              onClick={() => {
-                setMoreMenuOpen(false);
-                setPanel('none');
-                onToggleClickThrough();
-              }}
-            >
-              <Lock size={13} />
-              <span>クリック透過ロック ({clickThroughShortcut})</span>
-            </button>
-          </div>
-        </div>
       )}
 
       {activePanel !== 'none' && (

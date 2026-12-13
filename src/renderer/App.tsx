@@ -1369,7 +1369,7 @@ export function App() {
             onVolumeWheel={handleVolumeWheel}
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
-            onSwitchToNormal={() => void handleChangeViewMode('normal')}
+            onChangeViewMode={(mode) => void handleChangeViewMode(mode)}
             onClose={() => void window.electronAPI.closeWindow()}
           />
         ) : settings.viewMode === 'cover' ? (
@@ -1392,9 +1392,7 @@ export function App() {
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onToggleClickThrough={() => void handleToggleClickThrough()}
-            onSwitchToExpanded={() => void handleChangeViewMode('expanded')}
-            onSwitchToNormal={() => void handleChangeViewMode('normal')}
-            onSwitchToMini={() => void handleChangeViewMode('mini')}
+            onChangeViewMode={(mode) => void handleChangeViewMode(mode)}
             onOpenSettings={() => openSettingsPanel(true)}
             onClose={() => void window.electronAPI.closeWindow()}
           />
@@ -1451,9 +1449,7 @@ export function App() {
             onToggleLike={() => void handleToggleLike()}
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onToggleClickThrough={() => void handleToggleClickThrough()}
-            onSwitchToNormal={() => void handleChangeViewMode('normal')}
-            onSwitchToCover={() => void handleChangeViewMode('cover')}
-            onSwitchToMini={() => void handleChangeViewMode('mini')}
+            onChangeViewMode={(mode) => void handleChangeViewMode(mode)}
             onOpenSettings={() => openSettingsPanel(true)}
             onMinimize={() => void window.electronAPI.minimizeWindow()}
             onClose={() => void window.electronAPI.closeWindow()}
@@ -1509,9 +1505,7 @@ export function App() {
             onToggleAlwaysOnTop={() => void handleToggleAlwaysOnTop()}
             onToggleClickThrough={() => void handleToggleClickThrough()}
             onToggleShowLyrics={() => void handleToggleShowLyrics()}
-            onSwitchToExpanded={() => void handleChangeViewMode('expanded')}
-            onSwitchToCover={() => void handleChangeViewMode('cover')}
-            onSwitchToMini={() => void handleChangeViewMode('mini')}
+            onChangeViewMode={(mode) => void handleChangeViewMode(mode)}
             onOpenSettings={() => openSettingsPanel(true)}
             onMinimize={() => void window.electronAPI.minimizeWindow()}
             onClose={() => void window.electronAPI.closeWindow()}

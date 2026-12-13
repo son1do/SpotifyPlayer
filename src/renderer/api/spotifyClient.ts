@@ -47,6 +47,13 @@ async function requestSpotify<T>(
 
   const token = await window.electronAPI.getAccessToken();
   if (!token) {
+    const authStatus = await window.electronAPI.getAuthStatus().catch(() => null);
+    if (authStatus?.authenticated) {
+      throw new SpotifyApiError(
+        '一時的な通信エラーで認証を更新できませんでした。ネットワーク接続を確認してください。',
+        503
+      );
+    }
     throw new SpotifyApiError('Spotifyにログインしてください。', 401);
   }
 

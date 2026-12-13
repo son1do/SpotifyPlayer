@@ -115,7 +115,7 @@ Spotify Web Playback SDK で単体再生を行う場合、Spotify の DRM ライ
    ```powershell
    npm run evs:sign:dev
    ```
-3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterPack` フック）が自動的に VMP 署名を適用します。CI（GitHub Releases）では `SKIP_EVS_SIGN=1` により VMP 未署名のまま公開され、内蔵プレイヤー設定もデフォルト OFF のため、単体再生を使う場合は手元で EVS 署名付きビルドを行い、設定画面から「内蔵プレイヤー（単体再生・実験的）」を ON にしてください。
+3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterSign` フック）がアイコン埋め込み後に自動的に VMP 署名を適用します。CI（GitHub Releases）では `SKIP_EVS_SIGN=1` および `CI=true` により VMP 未署名のまま公開され、内蔵プレイヤー設定もデフォルト OFF のため、単体再生を使う場合は手元で EVS 署名付きビルドを行い、設定画面から「内蔵プレイヤー（単体再生・実験的）」を ON にしてください。
 
 ### GitHub Releases 自動公開
 

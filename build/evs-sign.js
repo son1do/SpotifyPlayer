@@ -10,13 +10,17 @@ function findPythonCommand() {
   return null;
 }
 
-exports.default = async function afterPack(context) {
+exports.default = async function afterSign(context) {
   if (context.electronPlatformName !== 'win32') {
     return;
   }
 
-  if (process.env.SKIP_EVS_SIGN === '1') {
-    console.log('[EVS] SKIP_EVS_SIGN=1 のため VMP 署名をスキップします。');
+  if (
+    process.env.SKIP_EVS_SIGN === '1' ||
+    process.env.GITHUB_ACTIONS === 'true' ||
+    process.env.CI === 'true'
+  ) {
+    console.log('[EVS] CI / SKIP_EVS_SIGN 環境のため VMP 署名をスキップします。');
     return;
   }
 

@@ -135,6 +135,7 @@ export function App() {
   const volumeTimerRef = useRef<number | null>(null);
   const volumeSaveTimerRef = useRef<number | null>(null);
   const lastCheckedTrackIdRef = useRef<string | null>(null);
+  const checkSavedSeqRef = useRef(0);
   const refreshInFlightRef = useRef(false);
   const lastRefreshAtRef = useRef(0);
   const playbackRef = useRef<SpotifyPlaybackState | null>(null);
@@ -193,6 +194,28 @@ export function App() {
     };
   }, []);
 
+  const syncTrackSaved = useCallback((trackId: string | null) => {
+    if (!trackId) {
+      checkSavedSeqRef.current += 1;
+      lastCheckedTrackIdRef.current = null;
+      setIsLiked(false);
+      return;
+    }
+    if (trackId === lastCheckedTrackIdRef.current) return;
+    if (getRateLimitRemainingSeconds() > 0) return;
+
+    const seq = ++checkSavedSeqRef.current;
+    void checkTrackSaved(trackId)
+      .then((saved) => {
+        if (seq !== checkSavedSeqRef.current) return;
+        lastCheckedTrackIdRef.current = trackId;
+        setIsLiked(saved);
+      })
+      .catch(() => {
+        // Leave lastCheckedTrackIdRef unchanged so the next poll retries
+      });
+  }, []);
+
   const refreshPlayback = useCallback(async () => {
     if (!authStatus.authenticated) return;
     if (refreshInFlightRef.current) return;
@@ -227,22 +250,10 @@ export function App() {
           }
         }
         const trackId = state.track?.id ?? null;
-        if (trackId && trackId !== lastCheckedTrackIdRef.current) {
-          lastCheckedTrackIdRef.current = trackId;
-          try {
-            const saved = await checkTrackSaved(trackId);
-            setIsLiked(saved);
-          } catch {
-            // Keep previous liked state on transient failure
-          }
-        } else if (!trackId) {
-          lastCheckedTrackIdRef.current = null;
-          setIsLiked(false);
-        }
+        syncTrackSaved(trackId);
       } else {
-        lastCheckedTrackIdRef.current = null;
+        syncTrackSaved(null);
         setDisplayProgressMs(0);
-        setIsLiked(false);
       }
     } catch (err) {
       if (err instanceof SpotifyApiError) {
@@ -260,7 +271,7 @@ export function App() {
     } finally {
       refreshInFlightRef.current = false;
     }
-  }, [authStatus.authenticated, openSettingsPanel]);
+  }, [authStatus.authenticated, openSettingsPanel, syncTrackSaved]);
 
   useEffect(() => {
     if (!initialized || !authStatus.authenticated) return;
@@ -366,18 +377,7 @@ export function App() {
           setDisplayProgressMs(sdkState.progressMs);
         }
         const trackId = sdkState.track?.id ?? null;
-        if (
-          trackId &&
-          trackId !== lastCheckedTrackIdRef.current &&
-          getRateLimitRemainingSeconds() === 0
-        ) {
-          lastCheckedTrackIdRef.current = trackId;
-          void checkTrackSaved(trackId)
-            .then((saved) => setIsLiked(saved))
-            .catch(() => {
-              // Ignore transient failure
-            });
-        }
+        syncTrackSaved(trackId);
       },
     });
     webPlaybackControllerRef.current = controller;
@@ -788,6 +788,8 @@ export function App() {
     if (!trackId || likeBusy) return;
 
     const target = !isLiked;
+    checkSavedSeqRef.current += 1;
+    lastCheckedTrackIdRef.current = trackId;
     setIsLiked(target);
     setLikeBusy(true);
     try {

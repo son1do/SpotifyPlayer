@@ -527,6 +527,10 @@ function registerIpcHandlers(): void {
   });
 }
 
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.spotifyminiplayer.app');
+}
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();

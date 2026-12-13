@@ -69,7 +69,7 @@
           ]
         }
       ],
-      "signAndEditExecutable": false
+      "signExecutable": false
     },
     "portable": {
       "artifactName": "${productName}-${version}-portable.${ext}"

@@ -15,7 +15,17 @@ const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const AUTH_TIMEOUT_MS = 180_000;
 
 let activeAuthServer: http.Server | null = null;
+let activeAuthAbort: (() => void) | null = null;
 let refreshPromise: Promise<string | null> | null = null;
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function base64UrlEncode(buffer: Buffer): string {
   return buffer
@@ -35,11 +45,13 @@ function generateCodeChallenge(verifier: string): string {
 
 function renderCallbackPage(title: string, message: string, isError = false): string {
   const accent = isError ? '#f87171' : '#1db954';
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
   return `<!doctype html>
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <title>${title}</title>
+  <title>${safeTitle}</title>
   <style>
     body {
       margin: 0;
@@ -74,8 +86,8 @@ function renderCallbackPage(title: string, message: string, isError = false): st
 <body>
   <div class="card">
     <span class="dot"></span>
-    <h1>${title}</h1>
-    <p>${message}</p>
+    <h1>${safeTitle}</h1>
+    <p>${safeMessage}</p>
   </div>
 </body>
 </html>`;
@@ -195,7 +207,10 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
     throw new Error('Spotify Client ID を先に設定してください。');
   }
 
-  if (activeAuthServer) {
+  if (activeAuthAbort) {
+    activeAuthAbort();
+    activeAuthAbort = null;
+  } else if (activeAuthServer) {
     activeAuthServer.close();
     activeAuthServer = null;
   }
@@ -225,10 +240,13 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
         clearTimeout(timeoutId);
         timeoutId = null;
       }
-      if (activeAuthServer) {
-        activeAuthServer.close();
+      if (activeAuthServer === server) {
         activeAuthServer = null;
       }
+      if (activeAuthAbort === abort) {
+        activeAuthAbort = null;
+      }
+      server.close();
     };
 
     const finish = (err?: Error) => {
@@ -238,6 +256,11 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
       if (err) reject(err);
       else resolve();
     };
+
+    const abort = () => {
+      finish(new Error('新しいログイン処理が開始されたためキャンセルされました。'));
+    };
+    activeAuthAbort = abort;
 
     const server = http.createServer(async (req, res) => {
       try {

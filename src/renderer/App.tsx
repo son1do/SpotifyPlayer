@@ -1260,22 +1260,25 @@ export function App() {
           <span className="floating-hud-text">{hudFeedback.text}</span>
         </div>
       )}
-      {!settingsOpen && settings.backgroundEffect === 'cosmic' && (
-        <CosmicBackdrop
-          isPlaying={Boolean(playback?.isPlaying)}
-          theme={settings.theme}
-          accentColor={
-            accentPalette
-              ? settings.theme === 'light'
-                ? accentPalette.accentLight
-                : accentPalette.accent
-              : null
-          }
-        />
-      )}
+      {!settingsOpen &&
+        settings.backgroundEffect !== 'aurora' &&
+        settings.backgroundEffect !== 'static' && (
+          <CosmicBackdrop
+            effect={settings.backgroundEffect}
+            isPlaying={Boolean(playback?.isPlaying)}
+            theme={settings.theme}
+            accentColor={
+              accentPalette
+                ? settings.theme === 'light'
+                  ? accentPalette.accentLight
+                  : accentPalette.accent
+                : null
+            }
+          />
+        )}
       {!settingsOpen &&
         settings.theme !== 'amoled' &&
-        settings.backgroundEffect !== 'cosmic' && (
+        (settings.backgroundEffect === 'aurora' || settings.backgroundEffect === 'static') && (
           <div
             className={`aurora-layer ${
               settings.backgroundEffect === 'aurora' && playback?.isPlaying ? 'is-playing' : ''

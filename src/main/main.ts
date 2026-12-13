@@ -521,7 +521,14 @@ function registerIpcHandlers(): void {
     settings = {
       ...settings,
       backgroundEffect:
-        effect === 'cosmic' || effect === 'static' ? effect : 'aurora',
+        effect === 'cosmic' ||
+        effect === 'rain' ||
+        effect === 'wave' ||
+        effect === 'nebula' ||
+        effect === 'orbit' ||
+        effect === 'static'
+          ? effect
+          : 'aurora',
     };
     saveSettings(settings);
     return settings.backgroundEffect;

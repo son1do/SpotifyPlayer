@@ -67,6 +67,10 @@ const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
 const BACKGROUND_OPTIONS: Array<{ value: BackgroundEffect; label: string }> = [
   { value: 'aurora', label: 'オーロラ' },
   { value: 'cosmic', label: '宇宙' },
+  { value: 'rain', label: 'レイン' },
+  { value: 'wave', label: 'ウェーブ' },
+  { value: 'nebula', label: 'ネビュラ' },
+  { value: 'orbit', label: '軌道' },
   { value: 'static', label: '静止' },
 ];
 
@@ -193,7 +197,7 @@ export function SettingsView({
 
         <div className="field-group">
           <span className="field-label">背景演出</span>
-          <div className="segmented-control cols-3">
+          <div className="segmented-control">
             {BACKGROUND_OPTIONS.map((option) => (
               <button
                 key={option.value}

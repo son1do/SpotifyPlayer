@@ -82,7 +82,12 @@ export function loadSettings(): AppSettings {
             ? parsed.theme
             : DEFAULT_SETTINGS.theme,
         backgroundEffect:
-          parsed.backgroundEffect === 'cosmic' || parsed.backgroundEffect === 'static'
+          parsed.backgroundEffect === 'cosmic' ||
+          parsed.backgroundEffect === 'rain' ||
+          parsed.backgroundEffect === 'wave' ||
+          parsed.backgroundEffect === 'nebula' ||
+          parsed.backgroundEffect === 'orbit' ||
+          parsed.backgroundEffect === 'static'
             ? parsed.backgroundEffect
             : DEFAULT_SETTINGS.backgroundEffect,
         uiScale:

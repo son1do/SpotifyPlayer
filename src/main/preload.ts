@@ -61,6 +61,7 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.removeListener('thumbar:command', listener);
     };
   },
+  getAppVersion: () => ipcRenderer.invoke('app:getVersion') as Promise<string>,
   checkForUpdates: () =>
     ipcRenderer.invoke('app:checkForUpdates') as Promise<UpdateInfo>,
   minimizeWindow: () => ipcRenderer.invoke('window:minimize') as Promise<void>,

@@ -24,6 +24,7 @@ interface SettingsViewProps {
   widevineStatus: WidevineStatus;
   webPlaybackStatus: WebPlaybackStatus;
   authStatus: AuthStatus;
+  appVersion: string;
   updateInfo: UpdateInfo | null;
   updateChecking: boolean;
   canCloseToPlayer: boolean;
@@ -64,6 +65,7 @@ export function SettingsView({
   widevineStatus,
   webPlaybackStatus,
   authStatus,
+  appVersion,
   updateInfo,
   updateChecking,
   canCloseToPlayer,
@@ -276,7 +278,12 @@ export function SettingsView({
         <div className="update-card">
           <div className="update-info">
             <span className="update-version">
-              バージョン {updateInfo ? `v${updateInfo.currentVersion}` : 'v0.1.0'}
+              バージョン{' '}
+              {updateInfo?.currentVersion
+                ? `v${updateInfo.currentVersion}`
+                : appVersion
+                  ? `v${appVersion}`
+                  : '...'}
             </span>
             <span className={`update-status ${updateInfo?.hasUpdate ? 'has-update' : ''}`}>
               {updateChecking

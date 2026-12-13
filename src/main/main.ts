@@ -261,7 +261,7 @@ async function initWidevine(): Promise<void> {
 
 async function startRendererServer(): Promise<string> {
   if (rendererBaseUrl) return rendererBaseUrl;
-  const rendererDir = path.join(app.getAppPath(), 'dist', 'renderer');
+  const rendererDir = path.resolve(app.getAppPath(), 'dist', 'renderer');
 
   const server = http.createServer((req, res) => {
     try {
@@ -272,9 +272,10 @@ async function startRendererServer(): Promise<string> {
       }
 
       const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
-      let filePath = path.join(rendererDir, safePath);
+      let filePath = path.resolve(rendererDir, `.${path.sep}${safePath}`);
+      const rel = path.relative(rendererDir, filePath);
 
-      if (!filePath.startsWith(rendererDir)) {
+      if (rel.startsWith('..') || path.isAbsolute(rel)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -515,6 +516,8 @@ function registerIpcHandlers(): void {
     };
     applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
   });
+
+  ipcMain.handle('app:getVersion', () => app.getVersion());
 
   ipcMain.handle('app:checkForUpdates', () => fetchLatestReleaseInfo());
 

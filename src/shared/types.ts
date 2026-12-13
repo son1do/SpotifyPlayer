@@ -138,6 +138,7 @@ export interface ElectronAPI {
   onClickThroughChanged: (callback: (state: ClickThroughState) => void) => () => void;
   updateThumbarState: (state: ThumbarState) => Promise<void>;
   onThumbarCommand: (callback: (command: ThumbarCommand) => void) => () => void;
+  getAppVersion: () => Promise<string>;
   checkForUpdates: () => Promise<UpdateInfo>;
   minimizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;

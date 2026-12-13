@@ -112,6 +112,7 @@ export function App() {
     enabled: false,
     shortcut: 'Ctrl+Shift+L',
   });
+  const [appVersion, setAppVersion] = useState('');
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [widevineStatus, setWidevineStatus] = useState<WidevineStatus>({
@@ -152,17 +153,19 @@ export function App() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [loadedSettings, status, ctState, wvStatus] = await Promise.all([
+      const [loadedSettings, status, ctState, wvStatus, version] = await Promise.all([
         window.electronAPI.getSettings(),
         window.electronAPI.getAuthStatus(),
         window.electronAPI.getClickThrough(),
         window.electronAPI.getWidevineStatus(),
+        window.electronAPI.getAppVersion(),
       ]);
       if (!active) return;
       setSettings(loadedSettings);
       setAuthStatus(status);
       setClickThrough(ctState);
       setWidevineStatus(wvStatus);
+      setAppVersion(version);
       const savedVol = Math.max(0, Math.min(100, Math.round(loadedSettings.volumePercent ?? 50)));
       volumePercentRef.current = savedVol;
       setVolumePercent(savedVol);
@@ -335,7 +338,15 @@ export function App() {
         }
       },
       onStateChanged: (sdkState) => {
-        if (!sdkState) return;
+        if (!sdkState) {
+          if (
+            webPlaybackDeviceIdRef.current &&
+            playbackRef.current?.deviceId === webPlaybackDeviceIdRef.current
+          ) {
+            void refreshPlayback();
+          }
+          return;
+        }
         const deviceId = webPlaybackDeviceIdRef.current;
         const nextPlayback: SpotifyPlaybackState = {
           isPlaying: sdkState.isPlaying,
@@ -952,6 +963,7 @@ export function App() {
             widevineStatus={widevineStatus}
             webPlaybackStatus={webPlaybackStatus}
             authStatus={authStatus}
+            appVersion={appVersion}
             updateInfo={updateInfo}
             updateChecking={updateChecking}
             canCloseToPlayer={authStatus.authenticated}

@@ -3155,29 +3155,6 @@ body,
   }
 }
 
-/* 6. Prism edge light around expanded window */
-.player-shell.mode-expanded::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent) 68%, #ffffff) 0%,
-    rgba(255, 255, 255, 0.22) 26%,
-    rgba(255, 255, 255, 0.05) 60%,
-    color-mix(in srgb, var(--accent) 32%, transparent) 100%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 35;
-}
-
 /* 5. Left artwork floor reflection */
 .exp-artwork-reflection {
   position: absolute;

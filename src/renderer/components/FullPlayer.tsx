@@ -11,6 +11,7 @@ import {
   Lock,
   Minimize2,
   Minus,
+  MoreHorizontal,
   Music2,
   PanelRightOpen,
   Pause,
@@ -173,6 +174,7 @@ export function FullPlayer({
   onClose,
 }: FullPlayerProps) {
   const [activePanel, setActivePanel] = useState<OverlayPanel>('none');
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('playlists');
   const [heartBurst, setHeartBurst] = useState(false);
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -190,6 +192,7 @@ export function FullPlayer({
   }, [isLiked]);
 
   const setPanel = (next: OverlayPanel) => {
+    setMoreMenuOpen(false);
     setActivePanel(next);
     onOverlayChange(next !== 'none');
   };
@@ -324,18 +327,6 @@ export function FullPlayer({
           </button>
           <button
             type="button"
-            className={`icon-btn ${clickThroughEnabled ? 'is-active' : ''}`}
-            onClick={() => {
-              setPanel('none');
-              onToggleClickThrough();
-            }}
-            title={`クリック透過ロック (${clickThroughShortcut} で切替)`}
-            aria-label="クリック透過ロックを切り替え"
-          >
-            <Lock size={12} />
-          </button>
-          <button
-            type="button"
             className={`icon-btn ${alwaysOnTop ? 'is-active' : ''}`}
             onClick={onToggleAlwaysOnTop}
             title={alwaysOnTop ? '常に最前面: ON' : '常に最前面: OFF'}
@@ -357,27 +348,12 @@ export function FullPlayer({
           </button>
           <button
             type="button"
-            className="icon-btn"
-            onClick={() => {
-              setPanel('none');
-              onSwitchToCover();
-            }}
-            title="カバーカードモードに切り替え"
-            aria-label="カバーカードモードに切り替え"
+            className={`icon-btn ${moreMenuOpen || clickThroughEnabled ? 'is-active' : ''}`}
+            onClick={() => setMoreMenuOpen((prev) => !prev)}
+            title="その他の表示モード・ロック"
+            aria-label="その他のメニューを開く"
           >
-            <Disc3 size={13} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => {
-              setPanel('none');
-              onSwitchToMini();
-            }}
-            title="ミニモードに切り替え"
-            aria-label="ミニモードに切り替え"
-          >
-            <Minimize2 size={13} />
+            <MoreHorizontal size={13} />
           </button>
           <button
             type="button"
@@ -609,6 +585,49 @@ export function FullPlayer({
             />
           </div>
         </button>
+      )}
+
+      {moreMenuOpen && (
+        <div className="top-more-backdrop no-drag" onClick={() => setMoreMenuOpen(false)}>
+          <div className="top-more-menu" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="top-more-item"
+              onClick={() => {
+                setMoreMenuOpen(false);
+                setPanel('none');
+                onSwitchToCover();
+              }}
+            >
+              <Disc3 size={13} />
+              <span>カバーカードモード</span>
+            </button>
+            <button
+              type="button"
+              className="top-more-item"
+              onClick={() => {
+                setMoreMenuOpen(false);
+                setPanel('none');
+                onSwitchToMini();
+              }}
+            >
+              <Minimize2 size={13} />
+              <span>ミニモード</span>
+            </button>
+            <button
+              type="button"
+              className={`top-more-item ${clickThroughEnabled ? 'is-active' : ''}`}
+              onClick={() => {
+                setMoreMenuOpen(false);
+                setPanel('none');
+                onToggleClickThrough();
+              }}
+            >
+              <Lock size={13} />
+              <span>クリック透過ロック ({clickThroughShortcut})</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {activePanel !== 'none' && (

@@ -183,10 +183,8 @@ export function SettingsView({
         </div>
 
         <div className="web-playback-card">
-          <div className="toggle-row">
-            <div className="toggle-info">
-              <span className="field-label">内蔵プレイヤー（単体再生・実験的）</span>
-            </div>
+          <div className="web-playback-header">
+            <span className="field-label">内蔵プレイヤー（単体再生・実験的）</span>
             <button
               type="button"
               role="switch"
@@ -318,36 +316,36 @@ export function SettingsView({
         </div>
 
         {errorMessage && <div className="error-box">{errorMessage}</div>}
+      </div>
 
-        <div className="settings-actions">
-          {authStatus.authenticated ? (
-            <>
-              <div className="connected-badge">
-                <span className="status-dot active" />
-                Spotify 接続済み
-              </div>
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => void onLogout()}
-                disabled={authBusy}
-              >
-                <LogOut size={14} />
-                ログアウト
-              </button>
-            </>
-          ) : (
+      <div className="settings-actions no-drag">
+        {authStatus.authenticated ? (
+          <>
+            <div className="connected-badge">
+              <span className="status-dot active" />
+              Spotify 接続済み
+            </div>
             <button
               type="button"
-              className="primary-btn"
-              onClick={() => void handleLoginClick()}
-              disabled={authBusy || !draftClientId.trim()}
+              className="secondary-btn"
+              onClick={() => void onLogout()}
+              disabled={authBusy}
             >
-              <LogIn size={14} />
-              {authBusy ? 'ブラウザで認証中...' : 'Spotify でログイン'}
+              <LogOut size={14} />
+              ログアウト
             </button>
-          )}
-        </div>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => void handleLoginClick()}
+            disabled={authBusy || !draftClientId.trim()}
+          >
+            <LogIn size={14} />
+            {authBusy ? 'ブラウザで認証中...' : 'Spotify でログイン'}
+          </button>
+        )}
       </div>
     </div>
   );

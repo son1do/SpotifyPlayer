@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -36,25 +37,24 @@ export function ViewModeMenu({
   onBeforeOpen,
 }: ViewModeMenuProps) {
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 36, right: 10 });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpen(false);
       }
     };
-    window.addEventListener('mousedown', handlePointerDown);
+    const handleResize = () => {
+      setOpen(false);
+    };
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
     return () => {
-      window.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
     };
   }, [open]);
 
@@ -67,6 +67,13 @@ export function ViewModeMenu({
       const next = !prev;
       if (next) {
         onBeforeOpen?.();
+        if (triggerRef.current) {
+          const rect = triggerRef.current.getBoundingClientRect();
+          setMenuPos({
+            top: Math.round(rect.bottom + 5),
+            right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+          });
+        }
       }
       return next;
     });
@@ -79,22 +86,15 @@ export function ViewModeMenu({
     }
   };
 
-  return (
-    <div ref={containerRef} className={`view-mode-menu is-${variant} no-drag`}>
-      <button
-        type="button"
-        className={`icon-btn view-mode-trigger ${variant === 'cover' ? 'cover-icon-btn' : ''} ${open ? 'is-active' : ''}`}
-        onClick={handleToggle}
-        title={`表示モード切替（現在: ${currentItem.label}）`}
-        aria-label="表示モードを切り替え"
-        aria-haspopup="menu"
-        aria-expanded={open}
-      >
-        <CurrentIcon size={iconSize} />
-        {variant !== 'mini' && <ChevronDown size={9} className="view-mode-chevron" />}
-      </button>
-
-      {open && variant === 'mini' && (
+  const portalContent =
+    open &&
+    (variant === 'mini' ? (
+      <>
+        <div
+          className="view-mode-backdrop no-drag"
+          onMouseDown={() => setOpen(false)}
+          aria-hidden="true"
+        />
         <div className="view-mode-mini-overlay no-drag" role="menu" aria-label="表示モード選択">
           {MODE_ITEMS.map(({ mode, shortLabel, Icon }) => {
             const active = mode === currentMode;
@@ -121,10 +121,20 @@ export function ViewModeMenu({
             <X size={11} />
           </button>
         </div>
-      )}
-
-      {open && variant !== 'mini' && (
-        <div className="view-mode-dropdown no-drag" role="menu" aria-label="表示モード選択">
+      </>
+    ) : (
+      <>
+        <div
+          className="view-mode-backdrop no-drag"
+          onMouseDown={() => setOpen(false)}
+          aria-hidden="true"
+        />
+        <div
+          className={`view-mode-dropdown is-${variant} no-drag`}
+          style={{ top: `${menuPos.top}px`, right: `${menuPos.right}px` }}
+          role="menu"
+          aria-label="表示モード選択"
+        >
           {MODE_ITEMS.map(({ mode, label, Icon }) => {
             const active = mode === currentMode;
             return (
@@ -143,7 +153,25 @@ export function ViewModeMenu({
             );
           })}
         </div>
-      )}
+      </>
+    ));
+
+  return (
+    <div className={`view-mode-menu is-${variant} no-drag`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`icon-btn view-mode-trigger ${variant === 'cover' ? 'cover-icon-btn' : ''} ${open ? 'is-active' : ''}`}
+        onClick={handleToggle}
+        title={`表示モード切替（現在: ${currentItem.label}）`}
+        aria-label="表示モードを切り替え"
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <CurrentIcon size={iconSize} />
+        {variant !== 'mini' && <ChevronDown size={9} className="view-mode-chevron" />}
+      </button>
+      {portalContent && createPortal(portalContent, document.body)}
     </div>
   );
 }

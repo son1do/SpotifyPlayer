@@ -2652,11 +2652,16 @@ body,
   transform: rotate(180deg);
 }
 
+.view-mode-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  background: transparent;
+}
+
 .view-mode-dropdown {
-  position: absolute;
-  top: calc(100% + 5px);
-  right: 0;
-  z-index: 60;
+  position: fixed;
+  z-index: 1000;
   min-width: 146px;
   padding: 4px;
   border-radius: 10px;
@@ -2673,26 +2678,24 @@ body,
   animation: fade-slide-in 140ms ease-out;
 }
 
-.theme-light .view-mode-menu:not(.is-cover) .view-mode-dropdown {
-  background: rgba(252, 253, 255, 0.97);
-  border-color: rgba(15, 23, 42, 0.14);
-  box-shadow:
-    0 12px 28px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8);
-}
-
-.view-mode-menu.is-cover .view-mode-dropdown {
+.view-mode-dropdown.is-cover {
   background: rgba(14, 16, 22, 0.96);
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-.view-mode-menu.is-cover .view-mode-option {
-  color: rgba(255, 255, 255, 0.86);
+.view-mode-dropdown .view-mode-option {
+  color: rgba(244, 244, 247, 0.88);
 }
 
-.view-mode-menu.is-cover .view-mode-option:hover {
+.view-mode-dropdown .view-mode-option:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
+}
+
+.view-mode-dropdown .view-mode-option.is-selected {
+  background: rgba(29, 185, 84, 0.22);
+  color: #4ade80;
+  font-weight: 600;
 }
 
 .view-mode-option {
@@ -2737,7 +2740,7 @@ body,
 .view-mode-mini-overlay {
   position: fixed;
   inset: 5px 8px;
-  z-index: 60;
+  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2745,17 +2748,25 @@ body,
   padding: 0 6px;
   border-radius: 999px;
   background: rgba(18, 20, 27, 0.96);
-  border: 1px solid color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, 0.14));
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   animation: fade-slide-in 120ms ease-out;
 }
 
-.theme-light .view-mode-mini-overlay {
-  background: rgba(252, 253, 255, 0.97);
-  border-color: color-mix(in srgb, var(--accent) 42%, rgba(15, 23, 42, 0.14));
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+.view-mode-mini-overlay .view-mode-mini-item {
+  color: rgba(244, 244, 247, 0.88);
+}
+
+.view-mode-mini-overlay .view-mode-mini-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.view-mode-mini-overlay .view-mode-mini-item.is-selected {
+  background: rgba(29, 185, 84, 0.22);
+  color: #4ade80;
 }
 
 .view-mode-mini-item {

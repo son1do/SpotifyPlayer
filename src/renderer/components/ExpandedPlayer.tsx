@@ -48,8 +48,8 @@ import {
   addTrackToPlaylist,
   getAlbumTracks,
   getArtistTracks,
-  getPlaylistTracks,
-  getSavedTracks,
+  getPlaylistTracksPage,
+  getSavedTracksPage,
   searchSpotify,
   SpotifyApiError,
 } from '../api/spotifyClient';
@@ -63,8 +63,12 @@ interface DrilldownState {
   title: string;
   subtitle?: string;
   contextUri?: string;
+  playlistId?: string;
   tracks: SpotifyTrack[];
   loading: boolean;
+  loadingMore?: boolean;
+  hasMore?: boolean;
+  nextOffset?: number;
   error: string | null;
 }
 
@@ -88,6 +92,8 @@ interface ExpandedPlayerProps {
   queueData: SpotifyQueueData | null;
   queueLoading: boolean;
   playlists: SpotifyPlaylist[];
+  playlistsHasMore: boolean;
+  playlistsLoadingMore: boolean;
   recentTracks: SpotifyTrack[];
   libraryLoading: boolean;
   libraryScopeError: boolean;
@@ -95,6 +101,7 @@ interface ExpandedPlayerProps {
   onSelectDevice: (deviceId: string) => Promise<void>;
   onRefreshQueue: () => Promise<void>;
   onRefreshLibrary: () => Promise<void>;
+  onLoadMorePlaylists: () => Promise<void>;
   onPlayTrackUri: (uri: string) => Promise<void>;
   onPlayContextUri: (uri: string) => Promise<void>;
   onPlayContextTrack: (contextUri: string, trackUri: string) => Promise<void>;
@@ -166,6 +173,8 @@ export function ExpandedPlayer({
   queueData,
   queueLoading,
   playlists,
+  playlistsHasMore,
+  playlistsLoadingMore,
   recentTracks,
   libraryLoading,
   libraryScopeError,
@@ -173,6 +182,7 @@ export function ExpandedPlayer({
   onSelectDevice,
   onRefreshQueue,
   onRefreshLibrary,
+  onLoadMorePlaylists,
   onPlayTrackUri,
   onPlayContextUri,
   onPlayContextTrack,
@@ -222,6 +232,8 @@ export function ExpandedPlayer({
 
   // Saved tracks (Liked Songs) state
   const [savedTracks, setSavedTracks] = useState<SpotifyTrack[]>([]);
+  const [savedHasMore, setSavedHasMore] = useState(false);
+  const [savedNextOffset, setSavedNextOffset] = useState(0);
   const [savedLoading, setSavedLoading] = useState(false);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [savedLoaded, setSavedLoaded] = useState(false);
@@ -336,12 +348,25 @@ export function ExpandedPlayer({
     return () => window.clearTimeout(timer);
   }, [query, searchType, runSearch]);
 
-  const loadSavedTracks = useCallback(async () => {
+  const loadSavedTracks = useCallback(async (offset = 0, append = false) => {
     setSavedLoading(true);
     setSavedError(null);
     try {
-      const list = await getSavedTracks(30);
-      setSavedTracks(list);
+      const page = await getSavedTracksPage(offset, 50);
+      setSavedTracks((prev) => {
+        if (!append) return page.items;
+        const seen = new Set(prev.map((t) => t.id));
+        const merged = [...prev];
+        for (const item of page.items) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setSavedHasMore(page.hasMore);
+      setSavedNextOffset(page.nextOffset);
       setSavedLoaded(true);
     } catch (err) {
       setSavedError(err instanceof SpotifyApiError ? err.message : 'お気に入り曲の取得に失敗しました');
@@ -416,13 +441,27 @@ export function ExpandedPlayer({
       title: pl.name,
       subtitle: pl.ownerName || undefined,
       contextUri: pl.uri,
+      playlistId: pl.id,
       tracks: [],
       loading: true,
+      loadingMore: false,
+      hasMore: false,
+      nextOffset: 0,
       error: null,
     });
     try {
-      const items = await getPlaylistTracks(pl.id);
-      setDrilldown((prev) => (prev ? { ...prev, tracks: items, loading: false } : prev));
+      const page = await getPlaylistTracksPage(pl.id, 0, 50);
+      setDrilldown((prev) =>
+        prev
+          ? {
+              ...prev,
+              tracks: page.items,
+              hasMore: page.hasMore,
+              nextOffset: page.nextOffset,
+              loading: false,
+            }
+          : prev
+      );
     } catch (err) {
       setDrilldown((prev) =>
         prev
@@ -435,6 +474,44 @@ export function ExpandedPlayer({
       );
     }
   }, []);
+
+  const loadMorePlaylistTracks = useCallback(async () => {
+    if (
+      !drilldown ||
+      drilldown.kind !== 'playlist' ||
+      !drilldown.playlistId ||
+      !drilldown.hasMore ||
+      drilldown.loadingMore
+    ) {
+      return;
+    }
+    const targetId = drilldown.playlistId;
+    const nextOffset = drilldown.nextOffset ?? drilldown.tracks.length;
+    setDrilldown((prev) => (prev ? { ...prev, loadingMore: true } : prev));
+    try {
+      const page = await getPlaylistTracksPage(targetId, nextOffset, 50);
+      setDrilldown((prev) => {
+        if (!prev || prev.playlistId !== targetId) return prev;
+        return {
+          ...prev,
+          tracks: [...prev.tracks, ...page.items],
+          hasMore: page.hasMore,
+          nextOffset: page.nextOffset,
+          loadingMore: false,
+        };
+      });
+    } catch (err) {
+      setDrilldown((prev) =>
+        prev
+          ? {
+              ...prev,
+              loadingMore: false,
+              error: err instanceof SpotifyApiError ? err.message : '追加の曲を取得できませんでした',
+            }
+          : prev
+      );
+    }
+  }, [drilldown]);
 
   const handleSelectTab = (tab: ExplorerTab) => {
     setActiveTab(tab);
@@ -956,7 +1033,7 @@ export function ExpandedPlayer({
                 className="icon-btn"
                 onClick={() => {
                   if (activeTab === 'queue') void onRefreshQueue();
-                  else if (activeTab === 'liked') void loadSavedTracks();
+                  else if (activeTab === 'liked') void loadSavedTracks(0, false);
                   else void onRefreshLibrary();
                 }}
                 title="一覧を更新"
@@ -1023,14 +1100,26 @@ export function ExpandedPlayer({
                 ) : drilldown.loading ? (
                   <div className="panel-empty">曲一覧を読み込み中...</div>
                 ) : (
-                  renderTrackList(
-                    drilldown.tracks,
-                    (t) =>
-                      drilldown.contextUri && drilldown.kind !== 'artist'
-                        ? void onPlayContextTrack(drilldown.contextUri, t.uri)
-                        : void onPlayTrackUri(t.uri),
-                    '表示できる曲がありません。'
-                  )
+                  <>
+                    {renderTrackList(
+                      drilldown.tracks,
+                      (t) =>
+                        drilldown.contextUri && drilldown.kind !== 'artist'
+                          ? void onPlayContextTrack(drilldown.contextUri, t.uri)
+                          : void onPlayTrackUri(t.uri),
+                      '表示できる曲がありません。'
+                    )}
+                    {drilldown.kind === 'playlist' && drilldown.hasMore && (
+                      <button
+                        type="button"
+                        className="exp-load-more-btn"
+                        disabled={Boolean(drilldown.loadingMore)}
+                        onClick={() => void loadMorePlaylistTracks()}
+                      >
+                        {drilldown.loadingMore ? '読み込み中...' : 'さらに読み込む'}
+                      </button>
+                    )}
+                  </>
                 )}
               </>
             ) : activeTab === 'search' ? (
@@ -1187,26 +1276,38 @@ export function ExpandedPlayer({
                 ) : playlists.length === 0 ? (
                   <div className="panel-empty">プレイリストがありません。</div>
                 ) : (
-                  playlists.map((pl) => (
-                    <button
-                      key={pl.id}
-                      type="button"
-                      className="media-row is-clickable"
-                      onClick={() => void openPlaylistDrilldown(pl)}
-                    >
-                      <div className="media-thumb">
-                        {pl.imageUrl ? <img src={pl.imageUrl} alt="" /> : <Music2 size={14} />}
-                      </div>
-                      <div className="media-info">
-                        <div className="media-title">{pl.name}</div>
-                        <div className="media-sub">
-                          {pl.trackCount !== null ? `${pl.trackCount}曲` : ''}
-                          {pl.trackCount !== null && pl.ownerName ? '・' : ''}
-                          {pl.ownerName}
+                  <>
+                    {playlists.map((pl) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        className="media-row is-clickable"
+                        onClick={() => void openPlaylistDrilldown(pl)}
+                      >
+                        <div className="media-thumb">
+                          {pl.imageUrl ? <img src={pl.imageUrl} alt="" /> : <Music2 size={14} />}
                         </div>
-                      </div>
-                    </button>
-                  ))
+                        <div className="media-info">
+                          <div className="media-title">{pl.name}</div>
+                          <div className="media-sub">
+                            {pl.trackCount !== null ? `${pl.trackCount}曲` : ''}
+                            {pl.trackCount !== null && pl.ownerName ? '・' : ''}
+                            {pl.ownerName}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                    {playlistsHasMore && (
+                      <button
+                        type="button"
+                        className="exp-load-more-btn"
+                        disabled={playlistsLoadingMore}
+                        onClick={() => void onLoadMorePlaylists()}
+                      >
+                        {playlistsLoadingMore ? '読み込み中...' : 'さらに読み込む'}
+                      </button>
+                    )}
+                  </>
                 )}
               </>
             ) : activeTab === 'liked' ? (
@@ -1216,11 +1317,23 @@ export function ExpandedPlayer({
                 ) : savedLoading && savedTracks.length === 0 ? (
                   <div className="panel-empty">お気に入りの曲を読み込み中...</div>
                 ) : (
-                  renderTrackList(
-                    savedTracks,
-                    (t) => void onPlayTrackUri(t.uri),
-                    'お気に入りの曲はありません。'
-                  )
+                  <>
+                    {renderTrackList(
+                      savedTracks,
+                      (t) => void onPlayTrackUri(t.uri),
+                      'お気に入りの曲はありません。'
+                    )}
+                    {savedHasMore && (
+                      <button
+                        type="button"
+                        className="exp-load-more-btn"
+                        disabled={savedLoading}
+                        onClick={() => void loadSavedTracks(savedNextOffset, true)}
+                      >
+                        {savedLoading ? '読み込み中...' : 'さらに読み込む'}
+                      </button>
+                    )}
+                  </>
                 )}
               </>
             ) : activeTab === 'recent' ? (
@@ -1384,6 +1497,16 @@ export function ExpandedPlayer({
                         </button>
                       );
                     })
+                  )}
+                  {playlistsHasMore && (
+                    <button
+                      type="button"
+                      className="exp-load-more-btn"
+                      disabled={playlistsLoadingMore}
+                      onClick={() => void onLoadMorePlaylists()}
+                    >
+                      {playlistsLoadingMore ? '読み込み中...' : 'さらに読み込む'}
+                    </button>
                   )}
                 </>
               )}

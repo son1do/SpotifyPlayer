@@ -634,21 +634,46 @@ export async function addTrackToPlaylist(playlistId: string, trackUri: string): 
   }
 }
 
+export interface SpotifyPagedResult<T> {
+  items: T[];
+  hasMore: boolean;
+  nextOffset: number;
+  total: number | null;
+}
+
 interface RawSavedTracksResponse {
   items?: Array<{
     track?: RawTrackItem | null;
   }>;
+  next?: string | null;
+  total?: number;
 }
 
-export async function getSavedTracks(limit = 30): Promise<SpotifyTrack[]> {
+export async function getSavedTracksPage(
+  offset = 0,
+  limit = 50
+): Promise<SpotifyPagedResult<SpotifyTrack>> {
+  const safeLimit = Math.min(50, Math.max(1, limit));
+  const safeOffset = Math.max(0, offset);
   const data = await requestSpotify<RawSavedTracksResponse>(
-    `/me/tracks?limit=${Math.min(50, Math.max(1, limit))}`,
+    `/me/tracks?limit=${safeLimit}&offset=${safeOffset}`,
     {},
     false
   );
-  return (data?.items || [])
+  const items = (data?.items || [])
     .map((entry) => mapRawTrack(entry.track))
     .filter((t): t is SpotifyTrack => Boolean(t));
+  return {
+    items,
+    hasMore: Boolean(data?.next),
+    nextOffset: safeOffset + safeLimit,
+    total: typeof data?.total === 'number' ? data.total : null,
+  };
+}
+
+export async function getSavedTracks(limit = 50): Promise<SpotifyTrack[]> {
+  const page = await getSavedTracksPage(0, limit);
+  return page.items;
 }
 
 interface RawPlaylistItemsResponse {
@@ -656,17 +681,36 @@ interface RawPlaylistItemsResponse {
     item?: RawTrackItem | null;
     track?: RawTrackItem | null;
   }>;
+  next?: string | null;
+  total?: number;
 }
 
-export async function getPlaylistTracks(playlistId: string): Promise<SpotifyTrack[]> {
+export async function getPlaylistTracksPage(
+  playlistId: string,
+  offset = 0,
+  limit = 50
+): Promise<SpotifyPagedResult<SpotifyTrack>> {
+  const safeLimit = Math.min(50, Math.max(1, limit));
+  const safeOffset = Math.max(0, offset);
   const data = await requestSpotify<RawPlaylistItemsResponse>(
-    `/playlists/${encodeURIComponent(playlistId)}/items?limit=50`,
+    `/playlists/${encodeURIComponent(playlistId)}/items?limit=${safeLimit}&offset=${safeOffset}`,
     {},
     false
   );
-  return (data?.items || [])
+  const items = (data?.items || [])
     .map((entry) => mapRawTrack(entry.item || entry.track))
     .filter((t): t is SpotifyTrack => Boolean(t));
+  return {
+    items,
+    hasMore: Boolean(data?.next),
+    nextOffset: safeOffset + safeLimit,
+    total: typeof data?.total === 'number' ? data.total : null,
+  };
+}
+
+export async function getPlaylistTracks(playlistId: string): Promise<SpotifyTrack[]> {
+  const page = await getPlaylistTracksPage(playlistId, 0, 50);
+  return page.items;
 }
 
 interface RawQueueResponse {
@@ -694,11 +738,22 @@ interface RawPlaylistsResponse {
     tracks?: { total?: number };
     owner?: { display_name?: string };
   } | null>;
+  next?: string | null;
+  total?: number;
 }
 
-export async function getUserPlaylists(): Promise<SpotifyPlaylist[]> {
-  const data = await requestSpotify<RawPlaylistsResponse>('/me/playlists?limit=20', {}, false);
-  return (data?.items || [])
+export async function getUserPlaylistsPage(
+  offset = 0,
+  limit = 50
+): Promise<SpotifyPagedResult<SpotifyPlaylist>> {
+  const safeLimit = Math.min(50, Math.max(1, limit));
+  const safeOffset = Math.max(0, offset);
+  const data = await requestSpotify<RawPlaylistsResponse>(
+    `/me/playlists?limit=${safeLimit}&offset=${safeOffset}`,
+    {},
+    false
+  );
+  const items = (data?.items || [])
     .filter((item): item is NonNullable<typeof item> & { id: string; name: string; uri: string } =>
       Boolean(item?.id && item?.name && item?.uri)
     )
@@ -715,6 +770,17 @@ export async function getUserPlaylists(): Promise<SpotifyPlaylist[]> {
             : null,
       ownerName: item.owner?.display_name || '',
     }));
+  return {
+    items,
+    hasMore: Boolean(data?.next),
+    nextOffset: safeOffset + safeLimit,
+    total: typeof data?.total === 'number' ? data.total : null,
+  };
+}
+
+export async function getUserPlaylists(): Promise<SpotifyPlaylist[]> {
+  const page = await getUserPlaylistsPage(0, 50);
+  return page.items;
 }
 
 interface RawRecentlyPlayedResponse {
@@ -723,9 +789,10 @@ interface RawRecentlyPlayedResponse {
   }>;
 }
 
-export async function getRecentlyPlayed(): Promise<SpotifyTrack[]> {
+export async function getRecentlyPlayed(limit = 50): Promise<SpotifyTrack[]> {
+  const safeLimit = Math.min(50, Math.max(1, limit));
   const data = await requestSpotify<RawRecentlyPlayedResponse>(
-    '/me/player/recently-played?limit=20',
+    `/me/player/recently-played?limit=${safeLimit}`,
     {},
     false
   );

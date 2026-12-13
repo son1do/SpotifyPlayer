@@ -33,7 +33,7 @@ import {
   getPlaybackState,
   getRateLimitRemainingSeconds,
   getRecentlyPlayed,
-  getUserPlaylists,
+  getUserPlaylistsPage,
   nextTrack,
   pausePlayback,
   playContextTrack,
@@ -96,6 +96,9 @@ export function App() {
   const [queueLoading, setQueueLoading] = useState(false);
 
   const [playlists, setPlaylists] = useState<SpotifyPlaylist[]>([]);
+  const [playlistsHasMore, setPlaylistsHasMore] = useState(false);
+  const [playlistsNextOffset, setPlaylistsNextOffset] = useState(0);
+  const [playlistsLoadingMore, setPlaylistsLoadingMore] = useState(false);
   const [recentTracks, setRecentTracks] = useState<SpotifyTrack[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [libraryScopeError, setLibraryScopeError] = useState(false);
@@ -563,11 +566,13 @@ export function App() {
     setLibraryLoading(true);
     setLibraryScopeError(false);
     try {
-      const [pl, recent] = await Promise.all([
-        getUserPlaylists(),
-        getRecentlyPlayed(),
+      const [plPage, recent] = await Promise.all([
+        getUserPlaylistsPage(0, 50),
+        getRecentlyPlayed(50),
       ]);
-      setPlaylists(pl);
+      setPlaylists(plPage.items);
+      setPlaylistsHasMore(plPage.hasMore);
+      setPlaylistsNextOffset(plPage.nextOffset);
       setRecentTracks(recent);
     } catch (err) {
       if (err instanceof SpotifyApiError && err.status === 403) {
@@ -579,6 +584,33 @@ export function App() {
       setLibraryLoading(false);
     }
   }, []);
+
+  const handleLoadMorePlaylists = useCallback(async () => {
+    if (playlistsLoadingMore || !playlistsHasMore) return;
+    setPlaylistsLoadingMore(true);
+    try {
+      const page = await getUserPlaylistsPage(playlistsNextOffset, 50);
+      setPlaylists((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const merged = [...prev];
+        for (const item of page.items) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setPlaylistsHasMore(page.hasMore);
+      setPlaylistsNextOffset(page.nextOffset);
+    } catch (err) {
+      if (err instanceof SpotifyApiError) {
+        setStatusMessage(err.message);
+      }
+    } finally {
+      setPlaylistsLoadingMore(false);
+    }
+  }, [playlistsLoadingMore, playlistsHasMore, playlistsNextOffset]);
 
   const handlePlayTrackUri = useCallback(
     async (uri: string) => {
@@ -837,6 +869,8 @@ export function App() {
       setLyrics([]);
       setQueueData(null);
       setPlaylists([]);
+      setPlaylistsHasMore(false);
+      setPlaylistsNextOffset(0);
       setRecentTracks([]);
       setLibraryScopeError(false);
     } finally {
@@ -977,6 +1011,8 @@ export function App() {
             queueData={queueData}
             queueLoading={queueLoading}
             playlists={playlists}
+            playlistsHasMore={playlistsHasMore}
+            playlistsLoadingMore={playlistsLoadingMore}
             recentTracks={recentTracks}
             libraryLoading={libraryLoading}
             libraryScopeError={libraryScopeError}
@@ -984,6 +1020,7 @@ export function App() {
             onSelectDevice={handleSelectDevice}
             onRefreshQueue={handleRefreshQueue}
             onRefreshLibrary={handleRefreshLibrary}
+            onLoadMorePlaylists={handleLoadMorePlaylists}
             onPlayTrackUri={handlePlayTrackUri}
             onPlayContextUri={handlePlayContextUri}
             onPlayContextTrack={handlePlayContextTrack}

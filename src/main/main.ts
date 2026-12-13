@@ -439,6 +439,18 @@ function createWindow(): void {
     }, 300);
   });
 
+  mainWindow.on('close', () => {
+    if (moveSaveTimer) {
+      clearTimeout(moveSaveTimer);
+      moveSaveTimer = null;
+      if (mainWindow && !mainWindow.isDestroyed() && !isProgrammaticMove) {
+        const [x, y] = mainWindow.getPosition();
+        settings = { ...settings, windowPosition: { x, y } };
+        saveSettings(settings);
+      }
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });

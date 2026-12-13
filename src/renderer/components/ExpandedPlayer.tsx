@@ -228,8 +228,10 @@ export function ExpandedPlayer({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchSeqRef = useRef(0);
+  const searchDebounceTimerRef = useRef<number | null>(null);
   const prevQueryRef = useRef('');
   const drilldownSeqRef = useRef(0);
+  const savedSeqRef = useRef(0);
 
   // Unified drill-down view (album / artist / playlist tracks)
   const [drilldown, setDrilldown] = useState<DrilldownState | null>(null);
@@ -363,17 +365,29 @@ export function ExpandedPlayer({
     setActiveTab('search');
     drilldownSeqRef.current += 1;
     setDrilldown(null);
-    const timer = window.setTimeout(() => {
+    setSearchLoading(true);
+    if (searchDebounceTimerRef.current) {
+      window.clearTimeout(searchDebounceTimerRef.current);
+    }
+    searchDebounceTimerRef.current = window.setTimeout(() => {
+      searchDebounceTimerRef.current = null;
       void runSearch(query, searchType, 0, false);
     }, 350);
-    return () => window.clearTimeout(timer);
+    return () => {
+      if (searchDebounceTimerRef.current) {
+        window.clearTimeout(searchDebounceTimerRef.current);
+        searchDebounceTimerRef.current = null;
+      }
+    };
   }, [query, searchType, runSearch]);
 
   const loadSavedTracks = useCallback(async (offset = 0, append = false) => {
+    const seq = ++savedSeqRef.current;
     setSavedLoading(true);
     setSavedError(null);
     try {
       const page = await getSavedTracksPage(offset, 50);
+      if (seq !== savedSeqRef.current) return;
       setSavedTracks((prev) => {
         if (!append) return page.items;
         const seen = new Set(prev.map((t) => t.id));
@@ -390,9 +404,12 @@ export function ExpandedPlayer({
       setSavedNextOffset(page.nextOffset);
       setSavedLoaded(true);
     } catch (err) {
+      if (seq !== savedSeqRef.current) return;
       setSavedError(err instanceof SpotifyApiError ? err.message : 'お気に入り曲の取得に失敗しました');
     } finally {
-      setSavedLoading(false);
+      if (seq === savedSeqRef.current) {
+        setSavedLoading(false);
+      }
     }
   }, []);
 
@@ -1011,7 +1028,12 @@ export function ExpandedPlayer({
             className="exp-search-bar"
             onSubmit={(e) => {
               e.preventDefault();
+              if (searchDebounceTimerRef.current) {
+                window.clearTimeout(searchDebounceTimerRef.current);
+                searchDebounceTimerRef.current = null;
+              }
               setActiveTab('search');
+              drilldownSeqRef.current += 1;
               setDrilldown(null);
               void runSearch(query, searchType, 0, false);
             }}
@@ -1068,6 +1090,7 @@ export function ExpandedPlayer({
               <button
                 type="button"
                 className="icon-btn"
+                disabled={queueLoading || libraryLoading || savedLoading}
                 onClick={() => {
                   if (activeTab === 'queue') void onRefreshQueue();
                   else if (activeTab === 'liked') void loadSavedTracks(0, false);

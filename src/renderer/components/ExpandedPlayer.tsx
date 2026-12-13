@@ -212,8 +212,10 @@ export function ExpandedPlayer({
   const [searchArtists, setSearchArtists] = useState<SpotifyArtist[]>([]);
   const [searchPlaylists, setSearchPlaylists] = useState<SpotifyPlaylist[]>([]);
   const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchNextOffset, setSearchNextOffset] = useState(0);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const searchSeqRef = useRef(0);
 
   // Unified drill-down view (album / artist / playlist tracks)
   const [drilldown, setDrilldown] = useState<DrilldownState | null>(null);
@@ -264,33 +266,52 @@ export function ExpandedPlayer({
   const runSearch = useCallback(
     async (q: string, type: SpotifySearchType, offset = 0, append = false) => {
       const trimmed = q.trim();
+      const seq = ++searchSeqRef.current;
       if (!trimmed) {
         setSearchTracks([]);
         setSearchAlbums([]);
         setSearchArtists([]);
         setSearchPlaylists([]);
         setSearchHasMore(false);
+        setSearchNextOffset(0);
         setSearchError(null);
         return;
       }
       setSearchLoading(true);
       setSearchError(null);
+      const mergeById = <T extends { id: string }>(prev: T[], next: T[]): T[] => {
+        const seen = new Set(prev.map((item) => item.id));
+        const merged = [...prev];
+        for (const item of next) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      };
       try {
-        const res = await searchSpotify(trimmed, type, offset);
+        const pages = !append && offset === 0 ? 2 : 1;
+        const res = await searchSpotify(trimmed, type, offset, pages);
+        if (seq !== searchSeqRef.current) return;
         if (type === 'track') {
-          setSearchTracks((prev) => (append ? [...prev, ...res.tracks] : res.tracks));
+          setSearchTracks((prev) => (append ? mergeById(prev, res.tracks) : res.tracks));
         } else if (type === 'album') {
-          setSearchAlbums((prev) => (append ? [...prev, ...res.albums] : res.albums));
+          setSearchAlbums((prev) => (append ? mergeById(prev, res.albums) : res.albums));
         } else if (type === 'artist') {
-          setSearchArtists((prev) => (append ? [...prev, ...res.artists] : res.artists));
+          setSearchArtists((prev) => (append ? mergeById(prev, res.artists) : res.artists));
         } else {
-          setSearchPlaylists((prev) => (append ? [...prev, ...res.playlists] : res.playlists));
+          setSearchPlaylists((prev) => (append ? mergeById(prev, res.playlists) : res.playlists));
         }
         setSearchHasMore(res.hasMore);
+        setSearchNextOffset(res.nextOffset);
       } catch (err) {
+        if (seq !== searchSeqRef.current) return;
         setSearchError(err instanceof SpotifyApiError ? err.message : '検索に失敗しました');
       } finally {
-        setSearchLoading(false);
+        if (seq === searchSeqRef.current) {
+          setSearchLoading(false);
+        }
       }
     },
     []
@@ -1034,7 +1055,7 @@ export function ExpandedPlayer({
                         type="button"
                         className="exp-load-more-btn"
                         disabled={searchLoading}
-                        onClick={() => void runSearch(query, 'track', searchTracks.length, true)}
+                        onClick={() => void runSearch(query, 'track', searchNextOffset, true)}
                       >
                         {searchLoading ? '読み込み中...' : 'さらに読み込む'}
                       </button>
@@ -1071,7 +1092,7 @@ export function ExpandedPlayer({
                           type="button"
                           className="exp-load-more-btn"
                           disabled={searchLoading}
-                          onClick={() => void runSearch(query, 'album', searchAlbums.length, true)}
+                          onClick={() => void runSearch(query, 'album', searchNextOffset, true)}
                         >
                           {searchLoading ? '読み込み中...' : 'さらに読み込む'}
                         </button>
@@ -1106,7 +1127,7 @@ export function ExpandedPlayer({
                           type="button"
                           className="exp-load-more-btn"
                           disabled={searchLoading}
-                          onClick={() => void runSearch(query, 'artist', searchArtists.length, true)}
+                          onClick={() => void runSearch(query, 'artist', searchNextOffset, true)}
                         >
                           {searchLoading ? '読み込み中...' : 'さらに読み込む'}
                         </button>
@@ -1143,7 +1164,7 @@ export function ExpandedPlayer({
                         className="exp-load-more-btn"
                         disabled={searchLoading}
                         onClick={() =>
-                          void runSearch(query, 'playlist', searchPlaylists.length, true)
+                          void runSearch(query, 'playlist', searchNextOffset, true)
                         }
                       >
                         {searchLoading ? '読み込み中...' : 'さらに読み込む'}

@@ -379,21 +379,32 @@ export interface SpotifySearchResult {
   artists: SpotifyArtist[];
   playlists: SpotifyPlaylist[];
   hasMore: boolean;
+  nextOffset: number;
 }
 
-export async function searchSpotify(
+const SEARCH_PAGE_LIMIT = 10;
+
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const item of items) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+async function fetchSearchPage(
   query: string,
   type: SpotifySearchType,
-  offset = 0
+  offset: number
 ): Promise<SpotifySearchResult> {
-  const trimmed = query.trim();
-  if (!trimmed) {
-    return { tracks: [], albums: [], artists: [], playlists: [], hasMore: false };
-  }
   const params = new URLSearchParams({
-    q: trimmed,
+    q: query,
     type,
-    limit: '10',
+    limit: String(SEARCH_PAGE_LIMIT),
     offset: String(Math.max(0, offset)),
   });
   const data = await requestSpotify<RawSearchResponse>(`/search?${params.toString()}`, {}, false);
@@ -456,7 +467,68 @@ export async function searchSpotify(
           : data?.playlists?.next
   );
 
-  return { tracks, albums, artists, playlists, hasMore };
+  return {
+    tracks,
+    albums,
+    artists,
+    playlists,
+    hasMore,
+    nextOffset: Math.max(0, offset) + SEARCH_PAGE_LIMIT,
+  };
+}
+
+export async function searchSpotify(
+  query: string,
+  type: SpotifySearchType,
+  offset = 0,
+  pages = 1
+): Promise<SpotifySearchResult> {
+  const trimmed = query.trim();
+  const safeOffset = Math.max(0, offset);
+  if (!trimmed) {
+    return {
+      tracks: [],
+      albums: [],
+      artists: [],
+      playlists: [],
+      hasMore: false,
+      nextOffset: safeOffset,
+    };
+  }
+
+  const maxPages = Math.min(2, Math.max(1, pages));
+  const first = await fetchSearchPage(trimmed, type, safeOffset);
+  if (maxPages === 1 || !first.hasMore || getRateLimitRemainingSeconds() > 0) {
+    return {
+      tracks: dedupeById(first.tracks),
+      albums: dedupeById(first.albums),
+      artists: dedupeById(first.artists),
+      playlists: dedupeById(first.playlists),
+      hasMore: first.hasMore,
+      nextOffset: first.nextOffset,
+    };
+  }
+
+  try {
+    const second = await fetchSearchPage(trimmed, type, first.nextOffset);
+    return {
+      tracks: dedupeById([...first.tracks, ...second.tracks]),
+      albums: dedupeById([...first.albums, ...second.albums]),
+      artists: dedupeById([...first.artists, ...second.artists]),
+      playlists: dedupeById([...first.playlists, ...second.playlists]),
+      hasMore: second.hasMore,
+      nextOffset: second.nextOffset,
+    };
+  } catch {
+    return {
+      tracks: dedupeById(first.tracks),
+      albums: dedupeById(first.albums),
+      artists: dedupeById(first.artists),
+      playlists: dedupeById(first.playlists),
+      hasMore: first.hasMore,
+      nextOffset: first.nextOffset,
+    };
+  }
 }
 
 interface RawAlbumTracksResponse {
@@ -485,6 +557,8 @@ export async function getAlbumTracks(
 }
 
 export async function getArtistTracks(artistId: string | null, artistName: string): Promise<SpotifyTrack[]> {
+  const collected: SpotifyTrack[] = [];
+
   if (artistId) {
     try {
       const top = await requestSpotify<{ tracks?: RawTrackItem[] }>(
@@ -495,13 +569,51 @@ export async function getArtistTracks(artistId: string | null, artistName: strin
       const tracks = (top?.tracks || [])
         .map((item) => mapRawTrack(item))
         .filter((t): t is SpotifyTrack => Boolean(t));
-      if (tracks.length > 0) return tracks;
+      collected.push(...tracks);
+      if (collected.length >= 10) {
+        return dedupeById(collected);
+      }
     } catch {
-      // Fallback to track search when top-tracks endpoint is restricted
+      // Fallback to search when top-tracks endpoint is restricted
     }
   }
-  const fallback = await searchSpotify(`artist:"${artistName}"`, 'track', 0);
-  return fallback.tracks;
+
+  const trimmedName = artistName.trim();
+  if (!trimmedName) {
+    return dedupeById(collected);
+  }
+
+  const normalizedName = trimmedName.toLowerCase();
+  const isMatchingArtist = (t: SpotifyTrack): boolean => {
+    if (artistId && t.artistId === artistId) return true;
+    return t.artists.toLowerCase().includes(normalizedName);
+  };
+
+  try {
+    const strictRes = await searchSpotify(`artist:"${trimmedName}"`, 'track', 0, 1);
+    collected.push(...strictRes.tracks);
+  } catch {
+    // Continue to broader search fallback
+  }
+
+  let broadTracks: SpotifyTrack[] = [];
+  if (dedupeById(collected).length < 15 && getRateLimitRemainingSeconds() === 0) {
+    try {
+      const broadRes = await searchSpotify(trimmedName, 'track', 0, 2);
+      broadTracks = broadRes.tracks;
+    } catch {
+      // Return whatever was collected so far
+    }
+  }
+
+  const matchedBroad = broadTracks.filter(isMatchingArtist);
+  const prioritized = dedupeById([...collected, ...matchedBroad]);
+
+  if (prioritized.length >= 5) {
+    return prioritized.slice(0, 25);
+  }
+
+  return dedupeById([...prioritized, ...broadTracks]).slice(0, 25);
 }
 
 export async function addTrackToPlaylist(playlistId: string, trackUri: string): Promise<void> {

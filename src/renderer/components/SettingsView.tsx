@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -120,6 +120,10 @@ export function SettingsView({
   const [draftClientId, setDraftClientId] = useState(clientId);
   const [showClientId, setShowClientId] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setDraftClientId(clientId);
+  }, [clientId]);
 
   const handleCopyRedirect = async () => {
     try {
@@ -322,7 +326,12 @@ export function SettingsView({
               className="text-input"
               value={draftClientId}
               onChange={(e) => setDraftClientId(e.target.value)}
-              onBlur={() => void onSaveClientId(draftClientId.trim())}
+              onBlur={() => {
+                const trimmed = draftClientId.trim();
+                if (trimmed !== clientId) {
+                  void onSaveClientId(trimmed);
+                }
+              }}
               placeholder="Spotify Developer の Client ID を貼り付け"
               autoComplete="off"
               spellCheck={false}

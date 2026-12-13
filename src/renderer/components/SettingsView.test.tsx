@@ -97,4 +97,34 @@ describe('SettingsView', () => {
     rerender(<SettingsView {...enabledProps} />);
     expect(screen.getByText('接続時に自動で再生先へ切替')).toBeInTheDocument();
   });
+
+  it('syncs draft Client ID input when clientId prop updates externally', () => {
+    const props = createProps({ clientId: 'initial-id' });
+    const { rerender } = render(<SettingsView {...props} />);
+    const input = screen.getByLabelText('Spotify Client ID') as HTMLInputElement;
+    expect(input.value).toBe('initial-id');
+
+    rerender(<SettingsView {...createProps({ clientId: 'updated-from-store' })} />);
+    expect(input.value).toBe('updated-from-store');
+  });
+
+  it('renders VMP signature and OAuth credential health status card', () => {
+    render(
+      <SettingsView
+        {...createProps({
+          credentialHealth: {
+            vmp: { severity: 'warning', label: '残り 12 日', detail: '2030-07-18 まで' },
+            auth: { severity: 'error', label: '失効', detail: '再ログインしてください' },
+            clientId: { severity: 'ok', label: '設定済み', detail: 'PKCE 認証で利用中' },
+            hasWarning: true,
+            hasError: true,
+          },
+        })}
+      />
+    );
+
+    expect(screen.getByText('署名・認証の有効期限')).toBeInTheDocument();
+    expect(screen.getByText('残り 12 日')).toBeInTheDocument();
+    expect(screen.getByText('失効')).toBeInTheDocument();
+  });
 });

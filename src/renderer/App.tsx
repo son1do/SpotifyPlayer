@@ -70,6 +70,7 @@ export function App() {
     uiScale: 1,
     showLyrics: true,
     enableWebPlayback: false,
+    volumePercent: 50,
   });
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
     authenticated: false,
@@ -131,6 +132,7 @@ export function App() {
   const volumeLockUntilRef = useRef(0);
   const isSeekingRef = useRef(false);
   const volumeTimerRef = useRef<number | null>(null);
+  const volumeSaveTimerRef = useRef<number | null>(null);
   const lastCheckedTrackIdRef = useRef<string | null>(null);
   const refreshInFlightRef = useRef(false);
   const lastRefreshAtRef = useRef(0);
@@ -161,6 +163,12 @@ export function App() {
       setAuthStatus(status);
       setClickThrough(ctState);
       setWidevineStatus(wvStatus);
+      const savedVol = Math.max(0, Math.min(100, Math.round(loadedSettings.volumePercent ?? 50)));
+      volumePercentRef.current = savedVol;
+      setVolumePercent(savedVol);
+      if (savedVol > 0) {
+        lastNonZeroVolumeRef.current = savedVol;
+      }
       if (!status.authenticated) {
         setSettingsOpen(true);
         void window.electronAPI.setSettingsOpen(true);
@@ -685,6 +693,16 @@ export function App() {
     [playback?.deviceId, webPlaybackStatus.deviceId]
   );
 
+  const persistVolume = useCallback((clamped: number) => {
+    if (volumeSaveTimerRef.current) {
+      window.clearTimeout(volumeSaveTimerRef.current);
+    }
+    volumeSaveTimerRef.current = window.setTimeout(() => {
+      volumeSaveTimerRef.current = null;
+      void window.electronAPI.setVolumePercent(clamped);
+    }, 300);
+  }, []);
+
   const handleVolumeStart = useCallback(() => {
     isAdjustingVolumeRef.current = true;
     volumeLockUntilRef.current = Date.now() + 5000;
@@ -699,6 +717,7 @@ export function App() {
         lastNonZeroVolumeRef.current = clamped;
       }
       volumeLockUntilRef.current = Date.now() + 2000;
+      persistVolume(clamped);
 
       const isBuiltInActive =
         Boolean(webPlaybackStatus.deviceId) && playback?.deviceId === webPlaybackStatus.deviceId;
@@ -715,7 +734,7 @@ export function App() {
         void sendVolumeUpdate(clamped);
       }, 180);
     },
-    [playback?.deviceId, webPlaybackStatus.deviceId, sendVolumeUpdate]
+    [playback?.deviceId, webPlaybackStatus.deviceId, sendVolumeUpdate, persistVolume]
   );
 
   const handleVolumeCommit = useCallback(
@@ -728,13 +747,14 @@ export function App() {
         lastNonZeroVolumeRef.current = clamped;
       }
       volumeLockUntilRef.current = Date.now() + 2000;
+      persistVolume(clamped);
       if (volumeTimerRef.current) {
         window.clearTimeout(volumeTimerRef.current);
         volumeTimerRef.current = null;
       }
       void sendVolumeUpdate(clamped);
     },
-    [sendVolumeUpdate]
+    [sendVolumeUpdate, persistVolume]
   );
 
   const handleVolumeWheel = useCallback(

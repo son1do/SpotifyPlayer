@@ -29,6 +29,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('settings:setShowLyrics', show) as Promise<boolean>,
   setEnableWebPlayback: (enabled: boolean) =>
     ipcRenderer.invoke('settings:setEnableWebPlayback', enabled) as Promise<boolean>,
+  setVolumePercent: (volume: number) =>
+    ipcRenderer.invoke('settings:setVolumePercent', volume) as Promise<number>,
   getWidevineStatus: () =>
     ipcRenderer.invoke('player:getWidevineStatus') as Promise<WidevineStatus>,
   setSettingsOpen: (open: boolean) =>

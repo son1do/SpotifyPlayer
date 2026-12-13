@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   uiScale: 1,
   showLyrics: true,
   enableWebPlayback: false,
+  volumePercent: 50,
 };
 
 function getSettingsPath(): string {
@@ -80,6 +81,10 @@ export function loadSettings(): AppSettings {
           typeof parsed.enableWebPlayback === 'boolean'
             ? parsed.enableWebPlayback
             : DEFAULT_SETTINGS.enableWebPlayback,
+        volumePercent:
+          typeof parsed.volumePercent === 'number' && Number.isFinite(parsed.volumePercent)
+            ? Math.max(0, Math.min(100, Math.round(parsed.volumePercent)))
+            : DEFAULT_SETTINGS.volumePercent,
         windowPosition:
           parsed.windowPosition &&
           typeof parsed.windowPosition.x === 'number' &&

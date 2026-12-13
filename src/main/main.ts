@@ -47,6 +47,7 @@ let settings: AppSettings = {
   uiScale: 1,
   showLyrics: true,
   enableWebPlayback: false,
+  volumePercent: 50,
 };
 let isSettingsOpen = false;
 let isOverlayOpen = false;
@@ -463,6 +464,15 @@ function registerIpcHandlers(): void {
     settings = { ...settings, enableWebPlayback: Boolean(enabled) };
     saveSettings(settings);
     return settings.enableWebPlayback;
+  });
+
+  ipcMain.handle('settings:setVolumePercent', (_event, volume: number) => {
+    const clamped = Number.isFinite(volume)
+      ? Math.max(0, Math.min(100, Math.round(volume)))
+      : settings.volumePercent;
+    settings = { ...settings, volumePercent: clamped };
+    saveSettings(settings);
+    return settings.volumePercent;
   });
 
   ipcMain.handle('player:getWidevineStatus', () => widevineStatus);

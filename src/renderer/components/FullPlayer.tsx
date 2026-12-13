@@ -265,7 +265,7 @@ export function FullPlayer({
 
   return (
     <div
-      className="full-player"
+      className="full-player drag-region"
       onWheel={(e) => {
         if (activePanel === 'none') {
           onVolumeWheel(e.deltaY);
@@ -487,8 +487,8 @@ export function FullPlayer({
         onSeekCommit={onSeekCommit}
       />
 
-      <div className="controls-row no-drag">
-        <div className="transport-controls">
+      <div className="controls-row">
+        <div className="transport-controls no-drag">
           <button
             type="button"
             className={`icon-btn mode-btn ${playback?.shuffleState ? 'is-active' : ''}`}
@@ -558,7 +558,7 @@ export function FullPlayer({
         </div>
 
         <div
-          className="volume-controls"
+          className="volume-controls no-drag"
           title={supportsVolume ? `音量 ${volumePercent}%（ホイールで調整可）` : 'このデバイスでは音量調整不可'}
         >
           <button

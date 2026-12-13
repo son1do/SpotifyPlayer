@@ -99,11 +99,11 @@ export function WaveformSeekBar({
   const tooltipRatio = hoverRatio !== null ? Math.max(0.06, Math.min(0.94, hoverRatio)) : 0;
 
   return (
-    <div className="seek-section no-drag">
+    <div className="seek-section">
       <span className="time-label">{formatTime(progressMs)}</span>
       <div
         ref={trackRef}
-        className={`waveform-seek ${disabled ? 'is-disabled' : ''} ${dragging ? 'is-dragging' : ''}`}
+        className={`waveform-seek no-drag ${disabled ? 'is-disabled' : ''} ${dragging ? 'is-dragging' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

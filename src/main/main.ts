@@ -70,6 +70,7 @@ let isProgrammaticMove = false;
 let programmaticMoveTimer: NodeJS.Timeout | null = null;
 let lastThumbarState: ThumbarState = { canControl: false, canSkip: false, isPlaying: false };
 let moveSaveTimer: NodeJS.Timeout | null = null;
+let dragAnchor: { cursorX: number; cursorY: number; winX: number; winY: number } | null = null;
 
 function sendThumbarCommand(command: ThumbarCommand): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -607,6 +608,33 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('window:close', () => {
     mainWindow?.close();
+  });
+
+  ipcMain.on('window:dragStart', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const [winX, winY] = mainWindow.getPosition();
+    dragAnchor = { cursorX: cursor.x, cursorY: cursor.y, winX, winY };
+    isProgrammaticMove = true;
+  });
+
+  ipcMain.on('window:dragMove', () => {
+    if (!mainWindow || mainWindow.isDestroyed() || !dragAnchor) return;
+    const cursor = screen.getCursorScreenPoint();
+    const nextX = Math.round(dragAnchor.winX + (cursor.x - dragAnchor.cursorX));
+    const nextY = Math.round(dragAnchor.winY + (cursor.y - dragAnchor.cursorY));
+    mainWindow.setPosition(nextX, nextY, false);
+  });
+
+  ipcMain.on('window:dragEnd', () => {
+    if (!dragAnchor) return;
+    dragAnchor = null;
+    isProgrammaticMove = false;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const [x, y] = mainWindow.getPosition();
+      settings = { ...settings, windowPosition: { x, y } };
+      saveSettings(settings);
+    }
   });
 
   ipcMain.handle('auth:status', () => getAuthStatus());

@@ -152,6 +152,9 @@ export interface ElectronAPI {
   checkForUpdates: () => Promise<UpdateInfo>;
   minimizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;
+  startWindowDrag: () => void;
+  moveWindowDrag: () => void;
+  endWindowDrag: () => void;
   getAuthStatus: () => Promise<AuthStatus>;
   login: () => Promise<AuthStatus>;
   logout: () => Promise<AuthStatus>;

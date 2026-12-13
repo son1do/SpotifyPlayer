@@ -171,6 +171,7 @@ export function App() {
   const reconnectTimerRef = useRef<number | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const hudSeqRef = useRef(0);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
 
   const showHud = useCallback((icon: HudIconType, text: string) => {
     hudSeqRef.current += 1;
@@ -189,7 +190,60 @@ export function App() {
       if (hudTimerRef.current !== null) {
         window.clearTimeout(hudTimerRef.current);
       }
+      dragCleanupRef.current?.();
     };
+  }, []);
+
+  // Fallback window drag when Chromium -webkit-app-region: drag misses hit-testing after resize
+  const handleShellMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (!target || !target.closest('.drag-region')) return;
+    if (
+      target.closest(
+        '.no-drag, button, input, textarea, select, a, [role="button"], [role="slider"], [role="switch"]'
+      )
+    ) {
+      return;
+    }
+
+    dragCleanupRef.current?.();
+    const startX = e.screenX;
+    const startY = e.screenY;
+    let dragging = false;
+
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('blur', onMouseUp);
+      if (dragCleanupRef.current === cleanup) {
+        dragCleanupRef.current = null;
+      }
+      if (dragging) {
+        dragging = false;
+        window.electronAPI.endWindowDrag();
+      }
+    };
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      if (!dragging) {
+        if (Math.hypot(moveEvent.screenX - startX, moveEvent.screenY - startY) < 2) {
+          return;
+        }
+        dragging = true;
+        window.electronAPI.startWindowDrag();
+      }
+      window.electronAPI.moveWindowDrag();
+    };
+
+    const onMouseUp = () => {
+      cleanup();
+    };
+
+    dragCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('blur', onMouseUp);
   }, []);
 
   const openSettingsPanel = useCallback((open: boolean) => {
@@ -1179,6 +1233,7 @@ export function App() {
     <div
       className={`player-shell theme-${settings.theme} mode-${settingsOpen ? 'settings' : settings.viewMode} track-dir-${trackTransitionDir} ${clickThrough.enabled ? 'is-click-through' : ''}`}
       style={dynamicStyle}
+      onMouseDown={handleShellMouseDown}
     >
       {clickThrough.enabled && !settingsOpen && (
         <div className="click-through-pill" aria-live="polite">

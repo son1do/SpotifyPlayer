@@ -150,11 +150,19 @@ export function WaveformSeekBar({
             const barPos = (index + 0.5) / BAR_COUNT;
             const isPlayed = barPos <= progressRatio;
             const isHovered = hoverRatio !== null && barPos <= hoverRatio && !isPlayed;
+            let boost = 1;
+            if (hoverRatio !== null && !disabled) {
+              const dist = Math.abs(barPos - hoverRatio);
+              if (dist < 0.09) {
+                boost = 1 + 0.32 * Math.cos((dist / 0.09) * (Math.PI / 2));
+              }
+            }
+            const visualHeight = Math.min(100, Math.round(height * 100 * boost));
             return (
               <span
                 key={index}
-                className={`wave-bar ${isPlayed ? 'is-played' : ''} ${isHovered ? 'is-hovered' : ''}`}
-                style={{ height: `${Math.round(height * 100)}%` }}
+                className={`wave-bar ${isPlayed ? 'is-played' : ''} ${isHovered ? 'is-hovered' : ''} ${boost > 1.05 ? 'is-magnified' : ''}`}
+                style={{ height: `${visualHeight}%` }}
               />
             );
           })}

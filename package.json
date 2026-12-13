@@ -16,6 +16,7 @@
     "dist:win:all": "npm run build && electron-builder --win portable nsis --publish never",
     "evs:signup": "python -m castlabs_evs.account signup",
     "evs:sign:dev": "python -m castlabs_evs.vmp sign-pkg node_modules/electron/dist",
+    "check:expiry": "node scripts/check-expiry.cjs",
     "start": "npm run build && electron .",
     "test": "vitest run",
     "test:watch": "vitest",

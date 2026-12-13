@@ -33,7 +33,7 @@ Electron + React + TypeScript で構築した、Spotify 用の小型デスクト
 - **スムーズマーキー & 同期歌詞（LRCLIB）**: 長い曲名・アーティスト名を両端フェードマスク付きで自動横スクロール表示。通常モードの1行歌詞バーをクリックすると同期歌詞一覧を展開（大画面モードでは右タブで常時表示可能）。現在行を左アクセントバー＆高コントラスト文字で強調し、任意の行クリックでその位置へシーク可能（カバー/ミニモード中は歌詞非表示）
 - **専用アプリアイコン & 可変フォント**: 外枠なし透過円形の「コズミック・オーロラ・オーブ」アイコン（`.exe` 本体リソース埋め込み＆Windows タスクバーピン留め対応）と、`Plus Jakarta Sans` + `Noto Sans JP` 可変フォント（woff2 のみ）をローカルバンドル
 - **アプリ内アップデート確認**: 起動時および設定画面から GitHub Releases の最新バージョンを確認し、新リリースがあれば通知バッジ＆ダウンロードリンクを表示
-- **セキュアな認証（PKCE）**: Client Secret 不要の OAuth 2.0 PKCE 認証。Client ID 入力欄はデフォルトマスク表示。トークンは Electron の `safeStorage` で暗号化保存し自動更新
+- **セキュアな認証（PKCE） & 署名・認証ヘルス表示**: Client Secret 不要の OAuth 2.0 PKCE 認証。Client ID 入力欄はデフォルトマスク表示。トークンは Electron の `safeStorage` で暗号化保存し自動更新。設定画面に VMP 署名残日数・Spotify 認証状態・Client ID 状態を表示し、期限切れ・残り 30 日以内・認証失効時はヘッダーの設定ボタンに警告ドットで通知
 
 ## 前提条件
 
@@ -84,6 +84,12 @@ npm run typecheck
 
 ```powershell
 npm test
+```
+
+署名・認証・環境の有効期限チェック：
+
+```powershell
+npm run check:expiry
 ```
 
 Windows ポータブル版 `.exe` のビルド：

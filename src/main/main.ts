@@ -9,6 +9,8 @@ import type {
   AuthStatus,
   ClickThroughState,
   ThemeMode,
+  ThumbarCommand,
+  ThumbarState,
   UiScale,
   UpdateInfo,
   ViewMode,
@@ -21,6 +23,7 @@ import {
   startSpotifyLogin,
 } from './spotifyAuth';
 import { loadSettings, saveSettings } from './store';
+import { applyThumbarButtons } from './thumbar';
 
 const isDev = process.argv.includes('--dev');
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/son1do/SpotifyPlayer/releases/latest';
@@ -48,7 +51,14 @@ let settings: AppSettings = {
 let isSettingsOpen = false;
 let isOverlayOpen = false;
 let isClickThrough = false;
+let lastThumbarState: ThumbarState = { canControl: false, isPlaying: false };
 let moveSaveTimer: NodeJS.Timeout | null = null;
+
+function sendThumbarCommand(command: ThumbarCommand): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('thumbar:command', command);
+  }
+}
 
 function compareSemver(a: string, b: string): number {
   const parse = (v: string) =>
@@ -360,7 +370,12 @@ function createWindow(): void {
   mainWindow.webContents.on('did-finish-load', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.setZoomFactor(settings.uiScale || 1);
+      applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
     }
+  });
+
+  mainWindow.on('show', () => {
+    applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
   });
 
   mainWindow.on('move', () => {
@@ -469,6 +484,14 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('window:setClickThrough', (_event, enabled: boolean) => {
     return applyClickThrough(enabled);
+  });
+
+  ipcMain.handle('thumbar:updateState', (_event, state: ThumbarState) => {
+    lastThumbarState = {
+      canControl: Boolean(state?.canControl),
+      isPlaying: Boolean(state?.isPlaying),
+    };
+    applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
   });
 
   ipcMain.handle('app:checkForUpdates', () => fetchLatestReleaseInfo());

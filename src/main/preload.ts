@@ -5,6 +5,8 @@ import type {
   ClickThroughState,
   ElectronAPI,
   ThemeMode,
+  ThumbarCommand,
+  ThumbarState,
   UiScale,
   UpdateInfo,
   ViewMode,
@@ -44,6 +46,17 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('window:clickThroughChanged', listener);
     return () => {
       ipcRenderer.removeListener('window:clickThroughChanged', listener);
+    };
+  },
+  updateThumbarState: (state: ThumbarState) =>
+    ipcRenderer.invoke('thumbar:updateState', state) as Promise<void>,
+  onThumbarCommand: (callback: (command: ThumbarCommand) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, command: ThumbarCommand) => {
+      callback(command);
+    };
+    ipcRenderer.on('thumbar:command', listener);
+    return () => {
+      ipcRenderer.removeListener('thumbar:command', listener);
     };
   },
   checkForUpdates: () =>

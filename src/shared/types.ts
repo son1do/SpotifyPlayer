@@ -44,6 +44,13 @@ export interface ClickThroughState {
   shortcut: string;
 }
 
+export type ThumbarCommand = 'previous' | 'togglePlay' | 'next';
+
+export interface ThumbarState {
+  canControl: boolean;
+  isPlaying: boolean;
+}
+
 export interface SpotifyTrack {
   id: string;
   name: string;
@@ -127,6 +134,8 @@ export interface ElectronAPI {
   getClickThrough: () => Promise<ClickThroughState>;
   setClickThrough: (enabled: boolean) => Promise<ClickThroughState>;
   onClickThroughChanged: (callback: (state: ClickThroughState) => void) => () => void;
+  updateThumbarState: (state: ThumbarState) => Promise<void>;
+  onThumbarCommand: (callback: (command: ThumbarCommand) => void) => () => void;
   checkForUpdates: () => Promise<UpdateInfo>;
   minimizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;

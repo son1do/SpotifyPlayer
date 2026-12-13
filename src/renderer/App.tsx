@@ -482,6 +482,29 @@ export function App() {
     void runPlaybackAction(nextTrack);
   }, [runPlaybackAction]);
 
+  // Sync Windows taskbar thumbnail toolbar state and handle button clicks
+  const canControlThumbar = Boolean(playback || webPlaybackStatus.deviceId);
+  const isPlayingThumbar = Boolean(playback?.isPlaying);
+  useEffect(() => {
+    if (!initialized) return;
+    void window.electronAPI.updateThumbarState({
+      canControl: canControlThumbar,
+      isPlaying: isPlayingThumbar,
+    });
+  }, [initialized, canControlThumbar, isPlayingThumbar]);
+
+  useEffect(() => {
+    return window.electronAPI.onThumbarCommand((command) => {
+      if (command === 'previous') {
+        handlePrevious();
+      } else if (command === 'togglePlay') {
+        handleTogglePlay();
+      } else if (command === 'next') {
+        handleNext();
+      }
+    });
+  }, [handlePrevious, handleTogglePlay, handleNext]);
+
   const handleToggleShuffle = useCallback(() => {
     if (!playback) return;
     const nextShuffle = !playback.shuffleState;

@@ -1,5 +1,5 @@
 import * as electron from 'electron';
-import { app, BrowserWindow, globalShortcut, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, shell } from 'electron';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -601,6 +601,10 @@ if (!gotSingleInstanceLock) {
 
     registerIpcHandlers();
     createWindow();
+
+    nativeTheme.on('updated', () => {
+      applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
+    });
 
     globalShortcut.register(CLICK_THROUGH_SHORTCUT, () => {
       applyClickThrough(!isClickThrough);

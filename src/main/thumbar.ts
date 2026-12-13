@@ -1,4 +1,4 @@
-import { BrowserWindow, nativeImage, type NativeImage, type ThumbarButton } from 'electron';
+import { BrowserWindow, nativeImage, nativeTheme, type NativeImage, type ThumbarButton } from 'electron';
 import zlib from 'node:zlib';
 import type { ThumbarCommand, ThumbarState } from '../shared/types';
 
@@ -105,9 +105,12 @@ function isPixelFilled(kind: IconKind, nx: number, ny: number): boolean {
   }
 }
 
-function renderIcon(kind: IconKind): NativeImage {
+function renderIcon(kind: IconKind, isDark: boolean): NativeImage {
   const rgba = new Uint8Array(ICON_SIZE * ICON_SIZE * 4);
   const samples = SUPERSAMPLE * SUPERSAMPLE;
+  const r = isDark ? 248 : 28;
+  const g = isDark ? 248 : 30;
+  const b = isDark ? 250 : 36;
 
   for (let y = 0; y < ICON_SIZE; y++) {
     for (let x = 0; x < ICON_SIZE; x++) {
@@ -124,9 +127,9 @@ function renderIcon(kind: IconKind): NativeImage {
 
       if (hits > 0) {
         const idx = (y * ICON_SIZE + x) * 4;
-        rgba[idx] = 248;
-        rgba[idx + 1] = 248;
-        rgba[idx + 2] = 250;
+        rgba[idx] = r;
+        rgba[idx + 1] = g;
+        rgba[idx + 2] = b;
         rgba[idx + 3] = Math.round((hits / samples) * 255);
       }
     }
@@ -135,18 +138,19 @@ function renderIcon(kind: IconKind): NativeImage {
   return nativeImage.createFromBuffer(encodeRgbaPng(ICON_SIZE, ICON_SIZE, rgba));
 }
 
-let cachedIcons: Record<IconKind, NativeImage> | null = null;
+const cachedIcons: Partial<Record<'dark' | 'light', Record<IconKind, NativeImage>>> = {};
 
-function getIcons(): Record<IconKind, NativeImage> {
-  if (!cachedIcons) {
-    cachedIcons = {
-      previous: renderIcon('previous'),
-      play: renderIcon('play'),
-      pause: renderIcon('pause'),
-      next: renderIcon('next'),
+function getIcons(isDark: boolean): Record<IconKind, NativeImage> {
+  const key = isDark ? 'dark' : 'light';
+  if (!cachedIcons[key]) {
+    cachedIcons[key] = {
+      previous: renderIcon('previous', isDark),
+      play: renderIcon('play', isDark),
+      pause: renderIcon('pause', isDark),
+      next: renderIcon('next', isDark),
     };
   }
-  return cachedIcons;
+  return cachedIcons[key]!;
 }
 
 export function applyThumbarButtons(
@@ -158,7 +162,7 @@ export function applyThumbarButtons(
     return;
   }
 
-  const icons = getIcons();
+  const icons = getIcons(nativeTheme.shouldUseDarkColors);
   const disabledFlags: ThumbarButton['flags'] = state.canControl ? [] : ['disabled'];
 
   const buttons: ThumbarButton[] = [

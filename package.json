@@ -17,6 +17,8 @@
     "evs:signup": "python -m castlabs_evs.account signup",
     "evs:sign:dev": "python -m castlabs_evs.vmp sign-pkg node_modules/electron/dist",
     "start": "npm run build && electron .",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit"
   },
   "dependencies": {
@@ -27,6 +29,8 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
@@ -34,8 +38,10 @@
     "concurrently": "^9.1.2",
     "electron": "https://github.com/castlabs/electron-releases/archive/refs/tags/v45.5.0%2Bwvcus.tar.gz",
     "electron-builder": "^26.18.0",
+    "jsdom": "^31.2.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
+    "vitest": "^5.1.2",
     "wait-on": "^8.0.3"
   },
   "build": {

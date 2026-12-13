@@ -2016,9 +2016,15 @@ body,
   transition: opacity 180ms ease, background 180ms ease;
 }
 
-.cover-player:hover .cover-actions {
+.cover-player:hover .cover-actions,
+.cover-actions:has(.view-mode-dropdown) {
   opacity: 1;
   background: rgba(0, 0, 0, 0.62);
+}
+
+.cover-actions:has(.view-mode-dropdown) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .cover-icon-btn {
@@ -2654,17 +2660,39 @@ body,
   min-width: 146px;
   padding: 4px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
-  border: 1px solid var(--border-subtle);
+  background: rgba(18, 20, 27, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 12px 28px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   display: flex;
   flex-direction: column;
   gap: 2px;
   animation: fade-slide-in 140ms ease-out;
+}
+
+.theme-light .view-mode-menu:not(.is-cover) .view-mode-dropdown {
+  background: rgba(252, 253, 255, 0.97);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow:
+    0 12px 28px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.view-mode-menu.is-cover .view-mode-dropdown {
+  background: rgba(14, 16, 22, 0.96);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.view-mode-menu.is-cover .view-mode-option {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.view-mode-menu.is-cover .view-mode-option:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 .view-mode-option {
@@ -2716,12 +2744,18 @@ body,
   gap: 4px;
   padding: 0 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border-subtle));
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  background: rgba(18, 20, 27, 0.96);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   animation: fade-slide-in 120ms ease-out;
+}
+
+.theme-light .view-mode-mini-overlay {
+  background: rgba(252, 253, 255, 0.97);
+  border-color: color-mix(in srgb, var(--accent) 42%, rgba(15, 23, 42, 0.14));
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
 }
 
 .view-mode-mini-item {

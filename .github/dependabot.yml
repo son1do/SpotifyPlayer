@@ -17,7 +17,14 @@ updates:
       # Castlabs Electron (Widevine CDM build) is pinned via custom tarball URL
       - dependency-name: "electron"
     groups:
+      vite-ecosystem:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
       npm-minor-and-patch:
+        exclude-patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
         update-types:
           - minor
           - patch

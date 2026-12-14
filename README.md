@@ -22,8 +22,8 @@ Electron + React + TypeScript で構築した、Spotify 用の小型デスクト
 
 ## 主な機能
 
-- **枠なしコンパクトウィンドウ**: 4隅角丸 UI、操作要素以外のパネル全域ドラッグで自由に移動、拡大時の画面内自動クランプ、ウィンドウ位置＆音量を自動保存
-- **常に最前面表示 & クリック透過ロック**: ヘッダーのピンボタンで最前面表示を切り替え可能。ロックボタン（通常モードは `…` メニュー内）またはグローバルショートカット `Ctrl+Shift+L` でマウスクリックを背後のアプリへ透過でき、ゲームや動画視聴中の誤操作を防止（設定画面表示時は自動解除）
+- **枠なしコンパクトウィンドウ**: 4隅角丸 UI、操作要素以外のパネル全域ドラッグ（IPC フォールバックによるドラッグ抜け対策済み）で自由に移動、拡大時の画面内自動クランプ、ウィンドウ位置＆音量を自動保存
+- **常に最前面表示 & クリック透過ロック**: ヘッダーのピンボタンで最前面表示を切り替え可能。ヘッダーのロックボタンまたはグローバルショートカット `Ctrl+Shift+L` でマウスクリックを背後のアプリへ透過でき、ゲームや動画視聴中の誤操作を防止（設定画面表示時は自動解除）
 - **4つの表示モード（プルダウン切替） & 起動時モード選択・UI スケール**: 通常パネル（`364×204` / 歌詞ON時 `364×236`）、検索・選曲対応の大画面モード（`684×448`）、全面ジャケットのフルブリード・カバーカード（`256×292`）、ホバー展開する Dynamic Island 風カプセルミニバー（`336×66`）を、ヘッダーの共通プルダウンメニューからどのモードでもワンクリックで切り替え可能。設定画面から起動時の表示モード（前回終了時のモードを復元／通常・大画面・カバー・ミニに固定）や UI 倍率（90% / 100% / 115%）を変更可能
 - **大画面モードの検索・選曲・プレイリスト追加**: 2 カラム構成の右パネルから **曲 / アルバム / アーティスト / プレイリスト** の検索（初回最大 20 件自動取得＋追加読み込み対応）、左ペインのジャケット・アーティスト名クリックによる収録曲／楽曲一覧への即ジャンプ、マイプレイリスト・プレイリスト内曲・お気に入りの曲の 50 件ページング、最近の曲（50 件）、再生キュー、高コントラスト同期歌詞をシームレスに操作し、ワンクリック再生・キュー追加・マイプレイリストへの曲追加が可能
 - **Spotify 再生操作**: 再生・一時停止、前の曲・次の曲、シャッフル・リピート（OFF / 全曲 / 1曲）、波形シークバー（ホバー時刻ツールチップ対応・カバー/ミニモードのクリックシーク対応）、音量調整（マウスホイール操作・自動保存＆起動時復元対応）・ミュート、お気に入り（いいねパーティクル演出付き）、Windows タスクバー・サムネイル操作ボタン（前の曲 / 再生・一時停止 / 次の曲）
@@ -37,7 +37,7 @@ Electron + React + TypeScript で構築した、Spotify 用の小型デスクト
 
 ## 前提条件
 
-- Node.js 20 以上
+- Node.js 20 以上（推奨: 22）
 - Spotify アカウント（再生制御APIの利用には **Spotify Premium** が必要です）
 - Spotify Developer Dashboard で作成したアプリの **Client ID**
 
@@ -80,13 +80,15 @@ npm run dev
 npm run typecheck
 ```
 
-自動テスト（Vitest）：
+自動テスト（Vitest・ユニット／コンポーネント／回帰テスト）：
 
 ```powershell
 npm test
+# ウォッチモード
+npm run test:watch
 ```
 
-署名・認証・環境の有効期限チェック：
+署名・認証・環境の有効期限チェック（`vmp-meta.json` / `verify-pkg` / ローカル設定）：
 
 ```powershell
 npm run check:expiry
@@ -127,7 +129,7 @@ Spotify Web Playback SDK で単体再生を行う場合、Spotify の DRM ライ
    ```powershell
    npm run evs:sign:dev
    ```
-3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterSign` フック）がアイコン埋め込み後に自動的に VMP 署名を適用します。CI（GitHub Releases）では `SKIP_EVS_SIGN=1` および `CI=true` により VMP 未署名のまま公開され、内蔵プレイヤー設定もデフォルト OFF のため、単体再生を使う場合は手元で EVS 署名付きビルドを行い、設定画面から「内蔵プレイヤー（単体再生・実験的）」を ON にしてください。
+3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterSign` フック）がアイコン埋め込み後に自動的に VMP 署名を適用し、署名の有効期限メタデータを `resources/vmp-meta.json` へ記録します。CI（GitHub Releases）では `SKIP_EVS_SIGN=1` および `CI=true` により VMP 未署名のまま公開され、内蔵プレイヤー設定もデフォルト OFF のため、単体再生を使う場合は手元で EVS 署名付きビルドを行い、設定画面から「内蔵プレイヤー（単体再生・実験的）」を ON にしてください。
 
 ### GitHub Actions 自動化 & GitHub Releases 自動公開
 
@@ -135,8 +137,12 @@ Spotify Web Playback SDK で単体再生を行う場合、Spotify の DRM ライ
 - **CI 自動修復（`.github/workflows/ci-autofix.yml`）**: `CI` 失敗時に Gemini が原因解析・最小修正・全検証再実行を行い、通過した場合のみ修復 PR を作成してレビュー依頼。
 - **Dependabot（`.github/dependabot.yml` / `dependabot-auto-merge.yml`）**: 毎日 09:00 JST・3 日間クールダウンで npm / GitHub Actions の minor・patch 更新をグループ化し、CI 通過後に自動マージ。
 - **セキュリティスキャン（`secret-scan.yml` / `codeql.yml` / `dependency-review.yml`）**: Gitleaks によるシークレット漏洩検知、CodeQL 静的解析、PR 時の高深刻度脆弱性ブロックを自動実行。
-- **タグ指定リリース（`.github/workflows/release-on-tag.yml`）**: `v*` タグの push または手動実行で Windows ポータブル版・インストーラー版をビルドし、GitHub Releases へ公開・上書き添付します。
+- **タグ指定リリース（`.github/workflows/release-on-tag.yml`）**: `v*` タグの push または手動実行で Windows ポータブル版・インストーラー版をビルドし、`.github/release.yml` のカテゴリ分類付きで GitHub Releases へ公開・上書き添付します。
 - **週 1 自動リリース（`.github/workflows/weekly-release.yml`）**: 毎週月曜 09:17 JST に前回タグ以降の更新有無を確認し、変更がある場合のみパッチバージョンを自動更新して保護ブランチ対応のリリース PR（Auto-Merge）を作成、タグ push と GitHub Releases 公開まで完走します（手動 `force` 実行も可）。
+- **任意のリポジトリ Secrets / Variables**:
+  - Secret `GEMINI_API_KEY`: CI 自動修復（`ci-autofix.yml`）を有効化
+  - Secret `DISCORD_CI_WEBHOOK_URL`: CI 失敗・シークレット検知時の Discord 通知を有効化
+  - Variable `AUTOFIX_REVIEWER` / `GEMINI_AUTOFIX_MODEL`: 自動修復 PR のレビュアーおよび使用モデルのカスタマイズ
 
 ```powershell
 git tag v0.1.0
@@ -155,4 +161,5 @@ SPOTIFY_CLIENT_ID=your_spotify_client_id
 
 1. 初回起動時に表示される設定画面で **Spotify Client ID** を入力し、**Spotify でログイン** をクリックします。
 2. ブラウザで Spotify の認可を許可すると、自動的にプレイヤー画面へ切り替わります。
-3. 公式 Spotify アプリ等で再生を開始すると、曲情報・アートワークが同期され操作できるようになります。
+3. 公式 Spotify アプリ等で再生を開始するか、設定画面から **内蔵プレイヤー（単体再生）** を有効にすると、曲情報・アートワークが同期され操作できるようになります。
+4. ヘッダー左のデバイスボタンから再生先を切り替え、ヘッダーのモードプルダウンから通常／大画面／カバー／ミニモードを自由に切り替えられます。

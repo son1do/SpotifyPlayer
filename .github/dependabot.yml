@@ -1,0 +1,42 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: daily
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    reviewers:
+      - son1do
+    ignore:
+      # Castlabs Electron (Widevine CDM build) is pinned via custom tarball URL
+      - dependency-name: "electron"
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+    reviewers:
+      - son1do
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch

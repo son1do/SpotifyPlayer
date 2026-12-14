@@ -129,10 +129,14 @@ Spotify Web Playback SDK で単体再生を行う場合、Spotify の DRM ライ
    ```
 3. `.exe` ビルド時（`npm run dist:win:all`）は `build/evs-sign.js`（`afterSign` フック）がアイコン埋め込み後に自動的に VMP 署名を適用します。CI（GitHub Releases）では `SKIP_EVS_SIGN=1` および `CI=true` により VMP 未署名のまま公開され、内蔵プレイヤー設定もデフォルト OFF のため、単体再生を使う場合は手元で EVS 署名付きビルドを行い、設定画面から「内蔵プレイヤー（単体再生・実験的）」を ON にしてください。
 
-### GitHub Releases 自動公開
+### GitHub Actions 自動化 & GitHub Releases 自動公開
 
-- **タグ指定リリース（`.github/workflows/release.yml`）**: `v*` 形式のタグを push すると Windows ランナー上で自動ビルドし、ポータブル版・インストーラー版の両 `.exe` を GitHub Releases に公開します。
-- **週 1 自動リリース（`.github/workflows/weekly-release.yml`）**: 毎週月曜 09:00 JST に前回リリース以降のアプリ本体（`src/`・`package.json` 等）への更新有無を確認し、変更がある場合のみパッチバージョン（例: `v0.1.0` → `v0.1.1`）を自動更新してビルド・公開します（`README.md` や `docs/` のみの変更はスキップ）。
+- **CI 検証（`.github/workflows/ci.yml`）**: `main` への push・PR 時に `typecheck` / `test` / `build` を自動実行（失敗時は任意で Discord 通知）。
+- **CI 自動修復（`.github/workflows/ci-autofix.yml`）**: `CI` 失敗時に Gemini が原因解析・最小修正・全検証再実行を行い、通過した場合のみ修復 PR を作成してレビュー依頼。
+- **Dependabot（`.github/dependabot.yml` / `dependabot-auto-merge.yml`）**: 毎日 09:00 JST・3 日間クールダウンで npm / GitHub Actions の minor・patch 更新をグループ化し、CI 通過後に自動マージ。
+- **セキュリティスキャン（`secret-scan.yml` / `codeql.yml` / `dependency-review.yml`）**: Gitleaks によるシークレット漏洩検知、CodeQL 静的解析、PR 時の高深刻度脆弱性ブロックを自動実行。
+- **タグ指定リリース（`.github/workflows/release-on-tag.yml`）**: `v*` タグの push または手動実行で Windows ポータブル版・インストーラー版をビルドし、GitHub Releases へ公開・上書き添付します。
+- **週 1 自動リリース（`.github/workflows/weekly-release.yml`）**: 毎週月曜 09:17 JST に前回タグ以降の更新有無を確認し、変更がある場合のみパッチバージョンを自動更新して保護ブランチ対応のリリース PR（Auto-Merge）を作成、タグ push と GitHub Releases 公開まで完走します（手動 `force` 実行も可）。
 
 ```powershell
 git tag v0.1.0

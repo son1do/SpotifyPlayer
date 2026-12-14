@@ -2,19 +2,28 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test-and-build:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -25,8 +34,65 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Run unit and component tests
+      - name: Run unit tests
         run: npm test
 
-      - name: Build main and renderer
+      - name: Build
         run: npm run build
+
+      - name: Notify Discord on failure
+        if: failure()
+        env:
+          DISCORD_CI_WEBHOOK_URL: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$DISCORD_CI_WEBHOOK_URL" ]; then
+            echo "::notice::DISCORD_CI_WEBHOOK_URL is not configured; skipping Discord notification."
+            exit 0
+          fi
+
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          FIRST_LINE="$(printf '%s' "$COMMIT_MESSAGE" | head -n 1 | cut -c 1-200)"
+          if [ -z "$FIRST_LINE" ]; then
+            FIRST_LINE="(no commit message)"
+          fi
+          TIMESTAMP="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+
+          PAYLOAD="$(jq -n \
+            --arg title "❌ CI / verify が失敗しました" \
+            --arg desc "GitHub Actions の検証ジョブが失敗しました。ログを確認してください。" \
+            --arg url "$RUN_URL" \
+            --arg repo "$REPO" \
+            --arg branch "$BRANCH" \
+            --arg actor "$ACTOR" \
+            --arg event "$EVENT_NAME" \
+            --arg commit "\`${SHORT_SHA}\` ${FIRST_LINE}" \
+            --arg ts "$TIMESTAMP" \
+            '{
+              embeds: [{
+                title: $title,
+                description: $desc,
+                url: $url,
+                color: 15158332,
+                fields: [
+                  { name: "リポジトリ", value: $repo, inline: true },
+                  { name: "ブランチ", value: $branch, inline: true },
+                  { name: "実行者", value: $actor, inline: true },
+                  { name: "トリガー", value: $event, inline: true },
+                  { name: "コミット", value: $commit, inline: false },
+                  { name: "実行ログ", value: ("[GitHub Actions ログを開く](" + $url + ")"), inline: false }
+                ],
+                timestamp: $ts
+              }]
+            }')"
+
+          curl -sS --fail-with-body -X POST \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "$DISCORD_CI_WEBHOOK_URL" > /dev/null

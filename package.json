@@ -55,6 +55,7 @@
       "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
     },
     "afterSign": "./build/evs-sign.js",
+    "afterAllArtifactBuild": "./build/clean-old-releases.js",
     "files": [
       "dist/**/*",
       "build/icon.png",

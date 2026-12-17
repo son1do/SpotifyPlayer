@@ -39,7 +39,7 @@
     "concurrently": "^10.1.0",
     "electron": "https://github.com/castlabs/electron-releases/archive/refs/tags/v45.5.0%2Bwvcus.tar.gz",
     "electron-builder": "^26.18.0",
-    "jsdom": "^31.2.0",
+    "jsdom": "^31.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.3",
     "vitest": "^5.1.2",

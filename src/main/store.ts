@@ -61,8 +61,9 @@ export function loadSettings(): AppSettings {
     if (fs.existsSync(filePath)) {
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<AppSettings>;
       const envClientId = readEnvClientId();
+      const savedClientId = typeof parsed.clientId === 'string' ? parsed.clientId.trim() : '';
       return {
-        clientId: parsed.clientId?.trim() || envClientId,
+        clientId: savedClientId || envClientId,
         alwaysOnTop: typeof parsed.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : DEFAULT_SETTINGS.alwaysOnTop,
         viewMode:
           parsed.viewMode === 'mini' ||
@@ -111,8 +112,10 @@ export function loadSettings(): AppSettings {
         windowPosition:
           parsed.windowPosition &&
           typeof parsed.windowPosition.x === 'number' &&
-          typeof parsed.windowPosition.y === 'number'
-            ? parsed.windowPosition
+          Number.isFinite(parsed.windowPosition.x) &&
+          typeof parsed.windowPosition.y === 'number' &&
+          Number.isFinite(parsed.windowPosition.y)
+            ? { x: Math.round(parsed.windowPosition.x), y: Math.round(parsed.windowPosition.y) }
             : undefined,
       };
     }
@@ -126,10 +129,29 @@ export function loadSettings(): AppSettings {
   };
 }
 
+function writeFileAtomic(filePath: string, content: string): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tempPath, content, 'utf8');
+  fs.renameSync(tempPath, filePath);
+}
+
+function isValidStoredTokens(candidate: unknown): candidate is StoredTokens {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const record = candidate as Partial<StoredTokens>;
+  return (
+    typeof record.accessToken === 'string' &&
+    record.accessToken.length > 0 &&
+    typeof record.refreshToken === 'string' &&
+    record.refreshToken.length > 0 &&
+    typeof record.expiresAt === 'number' &&
+    Number.isFinite(record.expiresAt)
+  );
+}
+
 export function saveSettings(settings: AppSettings): void {
   const filePath = getSettingsPath();
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(settings, null, 2), 'utf8');
+  writeFileAtomic(filePath, JSON.stringify(settings, null, 2));
 }
 
 export function loadTokens(): StoredTokens | null {
@@ -142,13 +164,14 @@ export function loadTokens(): StoredTokens | null {
       tokens?: StoredTokens;
     };
 
-    if (raw.encrypted && raw.data) {
+    if (raw.encrypted && typeof raw.data === 'string') {
       if (!safeStorage.isEncryptionAvailable()) return null;
       const decrypted = safeStorage.decryptString(Buffer.from(raw.data, 'base64'));
-      return JSON.parse(decrypted) as StoredTokens;
+      const parsed = JSON.parse(decrypted) as unknown;
+      return isValidStoredTokens(parsed) ? parsed : null;
     }
 
-    if (raw.tokens) {
+    if (raw.tokens && isValidStoredTokens(raw.tokens)) {
       return raw.tokens;
     }
   } catch {
@@ -159,13 +182,12 @@ export function loadTokens(): StoredTokens | null {
 
 export function saveTokens(tokens: StoredTokens): void {
   const filePath = getTokensPath();
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
 
   if (safeStorage.isEncryptionAvailable()) {
     const encrypted = safeStorage.encryptString(JSON.stringify(tokens)).toString('base64');
-    fs.writeFileSync(filePath, JSON.stringify({ encrypted: true, data: encrypted }), 'utf8');
+    writeFileAtomic(filePath, JSON.stringify({ encrypted: true, data: encrypted }));
   } else {
-    fs.writeFileSync(filePath, JSON.stringify({ encrypted: false, tokens }), 'utf8');
+    writeFileAtomic(filePath, JSON.stringify({ encrypted: false, tokens }));
   }
 }
 

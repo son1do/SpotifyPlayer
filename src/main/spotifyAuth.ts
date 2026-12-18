@@ -13,10 +13,27 @@ import { clearTokens, loadTokens, saveTokens, type StoredTokens } from './store'
 const SPOTIFY_AUTH_URL = 'https://accounts.spotify.com/authorize';
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const AUTH_TIMEOUT_MS = 180_000;
+const TOKEN_FETCH_TIMEOUT_MS = 15_000;
 
 let activeAuthServer: http.Server | null = null;
-let activeAuthAbort: (() => void) | null = null;
+let activeAuthAbort: (() => Promise<void>) | null = null;
 let refreshPromise: Promise<string | null> | null = null;
+let authEpoch = 0;
+
+function closeHttpServer(server: http.Server): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      server.closeAllConnections?.();
+    } catch {
+      // Ignore if already closed
+    }
+    try {
+      server.close(() => resolve());
+    } catch {
+      resolve();
+    }
+  });
+}
 
 export type AuthErrorCode = 'invalid_grant' | 'invalid_client' | 'network' | 'unknown';
 
@@ -148,11 +165,18 @@ async function exchangeCodeForTokens(
     code_verifier: codeVerifier,
   });
 
-  const response = await fetch(SPOTIFY_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
+  let response: Response;
+  try {
+    response = await fetch(SPOTIFY_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      signal: AbortSignal.timeout(TOKEN_FETCH_TIMEOUT_MS),
+    });
+  } catch (err) {
+    lastAuthError = { code: 'network', message: '通信エラーにより認証トークンの取得に失敗しました' };
+    throw err;
+  }
 
   if (!response.ok) {
     const detail = await response.text();
@@ -168,8 +192,16 @@ async function exchangeCodeForTokens(
   }
 
   const data = (await response.json()) as TokenResponse;
-  if (!data.access_token || !data.refresh_token) {
-    throw new Error('Spotify token response did not include access/refresh tokens');
+  if (
+    typeof data.access_token !== 'string' ||
+    !data.access_token ||
+    typeof data.refresh_token !== 'string' ||
+    !data.refresh_token ||
+    typeof data.expires_in !== 'number' ||
+    !Number.isFinite(data.expires_in) ||
+    data.expires_in <= 0
+  ) {
+    throw new Error('Spotify token response did not include valid access/refresh tokens');
   }
 
   lastAuthError = null;
@@ -193,6 +225,7 @@ async function refreshAccessToken(clientId: string, refreshToken: string): Promi
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body,
+      signal: AbortSignal.timeout(TOKEN_FETCH_TIMEOUT_MS),
     });
   } catch (err) {
     lastAuthError = { code: 'network', message: '一時的な通信エラーでトークン更新に失敗しました' };
@@ -217,11 +250,25 @@ async function refreshAccessToken(clientId: string, refreshToken: string): Promi
     throw new Error(`Spotify token refresh failed (${response.status})`);
   }
 
-  lastAuthError = null;
   const data = (await response.json()) as TokenResponse;
+  if (
+    typeof data.access_token !== 'string' ||
+    !data.access_token ||
+    typeof data.expires_in !== 'number' ||
+    !Number.isFinite(data.expires_in) ||
+    data.expires_in <= 0
+  ) {
+    lastAuthError = { code: 'unknown', message: 'トークン更新レスポンスが不正です' };
+    throw new Error('Spotify token refresh response was invalid');
+  }
+
+  lastAuthError = null;
   return {
     accessToken: data.access_token,
-    refreshToken: data.refresh_token || refreshToken,
+    refreshToken:
+      typeof data.refresh_token === 'string' && data.refresh_token
+        ? data.refresh_token
+        : refreshToken,
     expiresAt: Date.now() + data.expires_in * 1000,
   };
 }
@@ -232,8 +279,22 @@ export function isAuthenticated(): boolean {
 }
 
 export function logoutSpotify(): void {
+  authEpoch += 1;
+  refreshPromise = null;
   lastAuthError = null;
   clearTokens();
+}
+
+export function cancelSpotifyLogin(): void {
+  if (activeAuthAbort) {
+    const abort = activeAuthAbort;
+    activeAuthAbort = null;
+    void abort();
+  } else if (activeAuthServer) {
+    const server = activeAuthServer;
+    activeAuthServer = null;
+    void closeHttpServer(server);
+  }
 }
 
 export async function getValidAccessToken(clientId: string): Promise<string | null> {
@@ -250,19 +311,27 @@ export async function getValidAccessToken(clientId: string): Promise<string | nu
     return refreshPromise;
   }
 
-  refreshPromise = (async () => {
+  const epoch = authEpoch;
+  let currentRefresh: Promise<string | null> | null = null;
+  currentRefresh = (async () => {
     try {
       const updated = await refreshAccessToken(clientId.trim(), tokens.refreshToken);
+      if (epoch !== authEpoch) {
+        return null;
+      }
       saveTokens(updated);
       return updated.accessToken;
     } catch {
       return null;
     } finally {
-      refreshPromise = null;
+      if (refreshPromise === currentRefresh) {
+        refreshPromise = null;
+      }
     }
   })();
 
-  return refreshPromise;
+  refreshPromise = currentRefresh;
+  return currentRefresh;
 }
 
 export async function startSpotifyLogin(clientId: string): Promise<void> {
@@ -272,11 +341,13 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
   }
 
   if (activeAuthAbort) {
-    activeAuthAbort();
+    const prevAbort = activeAuthAbort;
     activeAuthAbort = null;
+    await prevAbort();
   } else if (activeAuthServer) {
-    activeAuthServer.close();
+    const prevServer = activeAuthServer;
     activeAuthServer = null;
+    await closeHttpServer(prevServer);
   }
 
   const codeVerifier = generateCodeVerifier();
@@ -299,7 +370,7 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
     let settled = false;
     let timeoutId: NodeJS.Timeout | null = null;
 
-    const cleanup = () => {
+    const cleanup = (): Promise<void> => {
       if (timeoutId) {
         clearTimeout(timeoutId);
         timeoutId = null;
@@ -310,20 +381,20 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
       if (activeAuthAbort === abort) {
         activeAuthAbort = null;
       }
-      server.close();
+      return closeHttpServer(server);
     };
 
-    const finish = (err?: Error) => {
-      if (settled) return;
+    const finish = (err?: Error): Promise<void> => {
+      if (settled) return Promise.resolve();
       settled = true;
-      cleanup();
+      const closed = cleanup();
       if (err) reject(err);
       else resolve();
+      return closed;
     };
 
-    const abort = () => {
+    const abort = () =>
       finish(new Error('新しいログイン処理が開始されたためキャンセルされました。'));
-    };
     activeAuthAbort = abort;
 
     const server = http.createServer(async (req, res) => {
@@ -354,35 +425,59 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
         }
 
         const tokens = await exchangeCodeForTokens(trimmedClientId, code, codeVerifier);
+        if (settled) {
+          if (!res.writableEnded) {
+            res.writeHead(409, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(
+              renderCallbackPage(
+                '認証がキャンセルされました',
+                'このログイン処理はタイムアウトまたはキャンセルされています。',
+                true
+              )
+            );
+          }
+          return;
+        }
+        authEpoch += 1;
+        refreshPromise = null;
         saveTokens(tokens);
 
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(
-          renderCallbackPage(
-            'Spotify と接続しました',
-            'このタブを閉じて Spotify Mini Player に戻ってください。'
-          )
-        );
-        finish();
+        if (!res.writableEnded) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(
+            renderCallbackPage(
+              'Spotify と接続しました',
+              'このタブを閉じて Spotify Mini Player に戻ってください。'
+            )
+          );
+        }
+        void finish();
       } catch (err) {
         const message = err instanceof Error ? err.message : '認証処理に失敗しました';
-        res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(renderCallbackPage('認証エラー', message, true));
-        finish(err instanceof Error ? err : new Error(message));
+        if (!res.writableEnded) {
+          res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(renderCallbackPage('認証エラー', message, true));
+        }
+        void finish(err instanceof Error ? err : new Error(message));
       }
     });
 
     server.on('error', (err) => {
-      finish(new Error(`コールバックサーバーの起動に失敗しました (${SPOTIFY_REDIRECT_PORT}): ${err.message}`));
+      void finish(
+        new Error(`コールバックサーバーの起動に失敗しました (${SPOTIFY_REDIRECT_PORT}): ${err.message}`)
+      );
     });
 
     server.listen(SPOTIFY_REDIRECT_PORT, SPOTIFY_REDIRECT_HOST, () => {
       activeAuthServer = server;
       timeoutId = setTimeout(() => {
-        finish(new Error('ログインがタイムアウトしました。再度お試しください。'));
+        void finish(new Error('ログインがタイムアウトしました。再度お試しください。'));
       }, AUTH_TIMEOUT_MS);
 
-      void shell.openExternal(authUrl);
+      shell.openExternal(authUrl).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        void finish(new Error(`認証用ブラウザの起動に失敗しました: ${msg}`));
+      });
     });
   });
 }

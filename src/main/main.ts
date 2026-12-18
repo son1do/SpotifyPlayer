@@ -28,6 +28,7 @@ import type {
   WidevineStatus,
 } from '../shared/types';
 import {
+  cancelSpotifyLogin,
   clearAuthError,
   getAuthHealthSnapshot,
   getValidAccessToken,
@@ -70,6 +71,7 @@ let isSettingsOpen = false;
 let isOverlayOpen = false;
 let isClickThrough = false;
 let isProgrammaticMove = false;
+let pendingResizeOnRestore = false;
 let programmaticMoveTimer: NodeJS.Timeout | null = null;
 let lastThumbarState: ThumbarState = { canControl: false, canSkip: false, isPlaying: false };
 let moveSaveTimer: NodeJS.Timeout | null = null;
@@ -107,6 +109,7 @@ async function fetchLatestReleaseInfo(): Promise<UpdateInfo> {
         Accept: 'application/vnd.github+json',
         'User-Agent': `SpotifyMiniPlayer/${currentVersion}`,
       },
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (response.status === 404) {
@@ -163,6 +166,14 @@ function getClickThroughState(): ClickThroughState {
 
 function applyClickThrough(enabled: boolean): ClickThroughState {
   isClickThrough = Boolean(enabled);
+  if (isClickThrough && dragAnchor) {
+    dragAnchor = null;
+    isProgrammaticMove = false;
+    if (programmaticMoveTimer) {
+      clearTimeout(programmaticMoveTimer);
+      programmaticMoveTimer = null;
+    }
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setIgnoreMouseEvents(isClickThrough, { forward: true });
     if (isClickThrough && !settings.alwaysOnTop) {
@@ -193,6 +204,11 @@ function getTargetWindowSize(): { width: number; height: number } {
 
 function applyWindowSize(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) {
+    pendingResizeOnRestore = true;
+    return;
+  }
+  pendingResizeOnRestore = false;
   const { width, height } = getTargetWindowSize();
   const currentBounds = mainWindow.getBounds();
   const baseX = settings.windowPosition?.x ?? currentBounds.x;
@@ -432,11 +448,22 @@ function createWindow(): void {
     applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
   });
 
+  mainWindow.on('restore', () => {
+    if (pendingResizeOnRestore) {
+      applyWindowSize();
+    }
+  });
+
   mainWindow.on('move', () => {
-    if (!mainWindow || mainWindow.isDestroyed() || isProgrammaticMove) return;
+    if (!mainWindow || mainWindow.isDestroyed() || isProgrammaticMove || mainWindow.isMinimized()) {
+      return;
+    }
     if (moveSaveTimer) clearTimeout(moveSaveTimer);
     moveSaveTimer = setTimeout(() => {
-      if (!mainWindow || mainWindow.isDestroyed() || isProgrammaticMove) return;
+      moveSaveTimer = null;
+      if (!mainWindow || mainWindow.isDestroyed() || isProgrammaticMove || mainWindow.isMinimized()) {
+        return;
+      }
       const [x, y] = mainWindow.getPosition();
       settings = { ...settings, windowPosition: { x, y } };
       saveSettings(settings);
@@ -447,7 +474,12 @@ function createWindow(): void {
     if (moveSaveTimer) {
       clearTimeout(moveSaveTimer);
       moveSaveTimer = null;
-      if (mainWindow && !mainWindow.isDestroyed() && !isProgrammaticMove) {
+      if (
+        mainWindow &&
+        !mainWindow.isDestroyed() &&
+        !isProgrammaticMove &&
+        !mainWindow.isMinimized()
+      ) {
         const [x, y] = mainWindow.getPosition();
         settings = { ...settings, windowPosition: { x, y } };
         saveSettings(settings);
@@ -456,6 +488,18 @@ function createWindow(): void {
   });
 
   mainWindow.on('closed', () => {
+    if (programmaticMoveTimer) {
+      clearTimeout(programmaticMoveTimer);
+      programmaticMoveTimer = null;
+    }
+    if (moveSaveTimer) {
+      clearTimeout(moveSaveTimer);
+      moveSaveTimer = null;
+    }
+    dragAnchor = null;
+    isProgrammaticMove = false;
+    pendingResizeOnRestore = false;
+    isClickThrough = false;
     mainWindow = null;
   });
 
@@ -472,7 +516,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle('settings:get', () => settings);
 
   ipcMain.handle('settings:setClientId', (_event, clientId: string) => {
-    settings = { ...settings, clientId: clientId.trim() };
+    const normalized = typeof clientId === 'string' ? clientId.trim() : '';
+    settings = { ...settings, clientId: normalized };
     clearAuthError();
     saveSettings(settings);
     return settings;
@@ -623,15 +668,27 @@ function registerIpcHandlers(): void {
   ipcMain.handle('app:checkForUpdates', () => fetchLatestReleaseInfo());
 
   ipcMain.handle('window:minimize', () => {
-    mainWindow?.minimize();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.minimize();
+    }
   });
 
   ipcMain.handle('window:close', () => {
-    mainWindow?.close();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.close();
+    }
   });
 
   ipcMain.on('window:dragStart', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
+    if (programmaticMoveTimer) {
+      clearTimeout(programmaticMoveTimer);
+      programmaticMoveTimer = null;
+    }
+    if (moveSaveTimer) {
+      clearTimeout(moveSaveTimer);
+      moveSaveTimer = null;
+    }
     const cursor = screen.getCursorScreenPoint();
     const [winX, winY] = mainWindow.getPosition();
     dragAnchor = { cursorX: cursor.x, cursorY: cursor.y, winX, winY };
@@ -650,7 +707,7 @@ function registerIpcHandlers(): void {
     if (!dragAnchor) return;
     dragAnchor = null;
     isProgrammaticMove = false;
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
       const [x, y] = mainWindow.getPosition();
       settings = { ...settings, windowPosition: { x, y } };
       saveSettings(settings);
@@ -674,8 +731,14 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('shell:openExternal', async (_event, url: string) => {
-    if (url.startsWith('https://')) {
-      await shell.openExternal(url);
+    if (typeof url !== 'string') return;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'https:') {
+        await shell.openExternal(parsed.toString());
+      }
+    } catch {
+      // Ignore malformed URLs
     }
   });
 }
@@ -689,47 +752,54 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
   });
 
-  app.whenReady().then(async () => {
-    await initWidevine();
-    if (!isDev) {
-      try {
-        await startRendererServer();
-      } catch {
-        // Fallback to loadFile if local HTTP server fails
+  app
+    .whenReady()
+    .then(async () => {
+      await initWidevine();
+      if (!isDev) {
+        try {
+          await startRendererServer();
+        } catch {
+          // Fallback to loadFile if local HTTP server fails
+        }
       }
-    }
 
-    registerIpcHandlers();
-    createWindow();
+      registerIpcHandlers();
+      createWindow();
 
-    nativeTheme.on('updated', () => {
-      applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
+      nativeTheme.on('updated', () => {
+        applyThumbarButtons(mainWindow, lastThumbarState, sendThumbarCommand);
+      });
+
+      powerMonitor.on('resume', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('system:resumed');
+        }
+      });
+
+      globalShortcut.register(CLICK_THROUGH_SHORTCUT, () => {
+        applyClickThrough(!isClickThrough);
+      });
+
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+          createWindow();
+        }
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to initialize Spotify Mini Player:', err);
+      app.quit();
     });
-
-    powerMonitor.on('resume', () => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('system:resumed');
-      }
-    });
-
-    globalShortcut.register(CLICK_THROUGH_SHORTCUT, () => {
-      applyClickThrough(!isClickThrough);
-    });
-
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow();
-      }
-    });
-  });
 
   app.on('will-quit', () => {
+    cancelSpotifyLogin();
     globalShortcut.unregisterAll();
     if (rendererServer) {
       rendererServer.close();

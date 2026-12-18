@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -127,16 +127,31 @@ export function SettingsView({
   const [draftClientId, setDraftClientId] = useState(clientId);
   const [showClientId, setShowClientId] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setDraftClientId(clientId);
   }, [clientId]);
 
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleCopyRedirect = async () => {
     try {
       await navigator.clipboard.writeText(authStatus.redirectUri);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 1800);
     } catch {
       // Ignore clipboard failure
     }

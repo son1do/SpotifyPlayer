@@ -159,6 +159,10 @@ export function App() {
   const isAdjustingVolumeRef = useRef(false);
   const volumeLockUntilRef = useRef(0);
   const isSeekingRef = useRef(false);
+  const seekLockUntilRef = useRef(0);
+  const authSessionSeqRef = useRef(0);
+  const actionRefreshTimerRef = useRef<number | null>(null);
+  const trackDirResetTimerRef = useRef<number | null>(null);
   const volumeTimerRef = useRef<number | null>(null);
   const volumeSaveTimerRef = useRef<number | null>(null);
   const lastCheckedTrackIdRef = useRef<string | null>(null);
@@ -187,10 +191,28 @@ export function App() {
     }, 900);
   }, []);
 
+  const setTransientTrackDir = useCallback((dir: 'next' | 'prev') => {
+    setTrackTransitionDir(dir);
+    if (trackDirResetTimerRef.current !== null) {
+      window.clearTimeout(trackDirResetTimerRef.current);
+    }
+    trackDirResetTimerRef.current = window.setTimeout(() => {
+      trackDirResetTimerRef.current = null;
+      setTrackTransitionDir('none');
+    }, 1200);
+  }, []);
+
   useEffect(() => {
     return () => {
+      authSessionSeqRef.current += 1;
       if (hudTimerRef.current !== null) {
         window.clearTimeout(hudTimerRef.current);
+      }
+      if (actionRefreshTimerRef.current !== null) {
+        window.clearTimeout(actionRefreshTimerRef.current);
+      }
+      if (trackDirResetTimerRef.current !== null) {
+        window.clearTimeout(trackDirResetTimerRef.current);
       }
       dragCleanupRef.current?.();
     };
@@ -349,39 +371,57 @@ export function App() {
       return;
     }
 
+    const sessionSeq = authSessionSeqRef.current;
     refreshInFlightRef.current = true;
     lastRefreshAtRef.current = Date.now();
     try {
       const state = await getPlaybackState();
-      playbackRef.current = state;
-      setPlayback(state);
+      if (sessionSeq !== authSessionSeqRef.current) return;
+
+      const preserveSeek =
+        state &&
+        (isSeekingRef.current || Date.now() < seekLockUntilRef.current) &&
+        playbackRef.current?.track?.id === state.track?.id;
+      const mergedState =
+        state && preserveSeek && playbackRef.current
+          ? {
+              ...state,
+              progressMs: playbackRef.current.progressMs,
+              fetchedAt: playbackRef.current.fetchedAt,
+            }
+          : state;
+
+      playbackRef.current = mergedState;
+      setPlayback(mergedState);
       setStatusMessage(null);
 
-      if (state) {
-        if (!isSeekingRef.current) {
-          setDisplayProgressMs(state.progressMs);
+      if (mergedState) {
+        if (!preserveSeek) {
+          setDisplayProgressMs(mergedState.progressMs);
         }
         if (
-          state.volumePercent !== null &&
+          mergedState.volumePercent !== null &&
           !isAdjustingVolumeRef.current &&
           Date.now() >= volumeLockUntilRef.current
         ) {
-          volumePercentRef.current = state.volumePercent;
-          setVolumePercent(state.volumePercent);
-          if (state.volumePercent > 0) {
-            lastNonZeroVolumeRef.current = state.volumePercent;
+          volumePercentRef.current = mergedState.volumePercent;
+          setVolumePercent(mergedState.volumePercent);
+          if (mergedState.volumePercent > 0) {
+            lastNonZeroVolumeRef.current = mergedState.volumePercent;
           }
         }
-        const trackId = state.track?.id ?? null;
+        const trackId = mergedState.track?.id ?? null;
         syncTrackSaved(trackId);
       } else {
         syncTrackSaved(null);
         setDisplayProgressMs(0);
       }
     } catch (err) {
+      if (sessionSeq !== authSessionSeqRef.current) return;
       if (err instanceof SpotifyApiError) {
         if (err.status === 401) {
           const updated = await window.electronAPI.getAuthStatus();
+          if (sessionSeq !== authSessionSeqRef.current) return;
           setAuthStatus(updated);
           setAuthError(err.message);
           openSettingsPanel(true);
@@ -664,19 +704,28 @@ export function App() {
 
   const runPlaybackAction = useCallback(
     async (action: () => Promise<void>, rollback?: () => void): Promise<boolean> => {
+      const sessionSeq = authSessionSeqRef.current;
       try {
         setStatusMessage(null);
         await action();
+        if (sessionSeq !== authSessionSeqRef.current) return false;
         const isBuiltInActive =
           Boolean(webPlaybackDeviceIdRef.current) &&
           playbackRef.current?.deviceId === webPlaybackDeviceIdRef.current;
         if (!isBuiltInActive) {
-          window.setTimeout(() => {
-            void refreshPlayback();
+          if (actionRefreshTimerRef.current !== null) {
+            window.clearTimeout(actionRefreshTimerRef.current);
+          }
+          actionRefreshTimerRef.current = window.setTimeout(() => {
+            actionRefreshTimerRef.current = null;
+            if (sessionSeq === authSessionSeqRef.current) {
+              void refreshPlayback();
+            }
           }, 600);
         }
         return true;
       } catch (err) {
+        if (sessionSeq !== authSessionSeqRef.current) return false;
         rollback?.();
         if (err instanceof SpotifyApiError) {
           setStatusMessage(err.message);
@@ -722,14 +771,14 @@ export function App() {
   }, [playback, displayProgressMs, fallbackDeviceId, webPlaybackStatus.deviceId, runPlaybackAction]);
 
   const handlePrevious = useCallback(() => {
-    setTrackTransitionDir('prev');
+    setTransientTrackDir('prev');
     void runPlaybackAction(previousTrack);
-  }, [runPlaybackAction]);
+  }, [runPlaybackAction, setTransientTrackDir]);
 
   const handleNext = useCallback(() => {
-    setTrackTransitionDir('next');
+    setTransientTrackDir('next');
     void runPlaybackAction(nextTrack);
-  }, [runPlaybackAction]);
+  }, [runPlaybackAction, setTransientTrackDir]);
 
   // Sync Windows taskbar thumbnail toolbar state and handle button clicks
   const canControlThumbar = Boolean(playback || webPlaybackStatus.deviceId);
@@ -760,11 +809,19 @@ export function App() {
     if (!playback) return;
     const prevShuffle = playback.shuffleState;
     const nextShuffle = !prevShuffle;
+    if (playbackRef.current) {
+      playbackRef.current = { ...playbackRef.current, shuffleState: nextShuffle };
+    }
     setPlayback((prev) => (prev ? { ...prev, shuffleState: nextShuffle } : prev));
     showHud('shuffle', nextShuffle ? 'シャッフル ON' : 'シャッフル OFF');
     void runPlaybackAction(
       () => setShuffleState(nextShuffle),
-      () => setPlayback((prev) => (prev ? { ...prev, shuffleState: prevShuffle } : prev))
+      () => {
+        if (playbackRef.current) {
+          playbackRef.current = { ...playbackRef.current, shuffleState: prevShuffle };
+        }
+        setPlayback((prev) => (prev ? { ...prev, shuffleState: prevShuffle } : prev));
+      }
     );
   }, [playback, runPlaybackAction, showHud]);
 
@@ -777,6 +834,9 @@ export function App() {
         : prevRepeat === 'context'
           ? 'track'
           : 'off';
+    if (playbackRef.current) {
+      playbackRef.current = { ...playbackRef.current, repeatState: nextRepeat };
+    }
     setPlayback((prev) => (prev ? { ...prev, repeatState: nextRepeat } : prev));
     showHud(
       nextRepeat === 'track' ? 'repeat1' : 'repeat',
@@ -788,21 +848,31 @@ export function App() {
     );
     void runPlaybackAction(
       () => setRepeatState(nextRepeat),
-      () => setPlayback((prev) => (prev ? { ...prev, repeatState: prevRepeat } : prev))
+      () => {
+        if (playbackRef.current) {
+          playbackRef.current = { ...playbackRef.current, repeatState: prevRepeat };
+        }
+        setPlayback((prev) => (prev ? { ...prev, repeatState: prevRepeat } : prev));
+      }
     );
   }, [playback, runPlaybackAction, showHud]);
 
   const handleRefreshDevices = useCallback(async () => {
+    const sessionSeq = authSessionSeqRef.current;
     setDevicesLoading(true);
     try {
       const list = await getAvailableDevices();
+      if (sessionSeq !== authSessionSeqRef.current) return;
       setDevices(list);
     } catch (err) {
+      if (sessionSeq !== authSessionSeqRef.current) return;
       if (err instanceof SpotifyApiError) {
         setStatusMessage(err.message);
       }
     } finally {
-      setDevicesLoading(false);
+      if (sessionSeq === authSessionSeqRef.current) {
+        setDevicesLoading(false);
+      }
     }
   }, []);
 
@@ -814,20 +884,26 @@ export function App() {
   );
 
   const handleRefreshQueue = useCallback(async () => {
+    const sessionSeq = authSessionSeqRef.current;
     setQueueLoading(true);
     try {
       const data = await getPlaybackQueue();
+      if (sessionSeq !== authSessionSeqRef.current) return;
       setQueueData(data);
     } catch (err) {
+      if (sessionSeq !== authSessionSeqRef.current) return;
       if (err instanceof SpotifyApiError) {
         setStatusMessage(err.message);
       }
     } finally {
-      setQueueLoading(false);
+      if (sessionSeq === authSessionSeqRef.current) {
+        setQueueLoading(false);
+      }
     }
   }, []);
 
   const handleRefreshLibrary = useCallback(async () => {
+    const sessionSeq = authSessionSeqRef.current;
     setLibraryLoading(true);
     setLibraryScopeError(false);
     try {
@@ -835,26 +911,32 @@ export function App() {
         getUserPlaylistsPage(0, 50),
         getRecentlyPlayed(50),
       ]);
+      if (sessionSeq !== authSessionSeqRef.current) return;
       setPlaylists(plPage.items);
       setPlaylistsHasMore(plPage.hasMore);
       setPlaylistsNextOffset(plPage.nextOffset);
       setRecentTracks(recent);
     } catch (err) {
+      if (sessionSeq !== authSessionSeqRef.current) return;
       if (err instanceof SpotifyApiError && err.status === 403) {
         setLibraryScopeError(true);
       } else if (err instanceof SpotifyApiError) {
         setStatusMessage(err.message);
       }
     } finally {
-      setLibraryLoading(false);
+      if (sessionSeq === authSessionSeqRef.current) {
+        setLibraryLoading(false);
+      }
     }
   }, []);
 
   const handleLoadMorePlaylists = useCallback(async () => {
     if (playlistsLoadingMore || !playlistsHasMore) return;
+    const sessionSeq = authSessionSeqRef.current;
     setPlaylistsLoadingMore(true);
     try {
       const page = await getUserPlaylistsPage(playlistsNextOffset, 50);
+      if (sessionSeq !== authSessionSeqRef.current) return;
       setPlaylists((prev) => {
         const seen = new Set(prev.map((p) => p.id));
         const merged = [...prev];
@@ -869,21 +951,24 @@ export function App() {
       setPlaylistsHasMore(page.hasMore);
       setPlaylistsNextOffset(page.nextOffset);
     } catch (err) {
+      if (sessionSeq !== authSessionSeqRef.current) return;
       if (err instanceof SpotifyApiError) {
         setStatusMessage(err.message);
       }
     } finally {
-      setPlaylistsLoadingMore(false);
+      if (sessionSeq === authSessionSeqRef.current) {
+        setPlaylistsLoadingMore(false);
+      }
     }
   }, [playlistsLoadingMore, playlistsHasMore, playlistsNextOffset]);
 
   const handlePlayTrackUri = useCallback(
     async (uri: string) => {
-      setTrackTransitionDir('next');
+      setTransientTrackDir('next');
       webPlaybackControllerRef.current?.activateElement();
       await runPlaybackAction(() => playTrackUri(uri, fallbackDeviceId));
     },
-    [fallbackDeviceId, runPlaybackAction]
+    [fallbackDeviceId, runPlaybackAction, setTransientTrackDir]
   );
 
   const handlePlayContextUri = useCallback(
@@ -924,11 +1009,16 @@ export function App() {
     (ms: number) => {
       isSeekingRef.current = false;
       setIsSeeking(false);
+      const now = Date.now();
+      seekLockUntilRef.current = now + 1800;
       const prevProgress = playbackRef.current?.progressMs ?? displayProgressMs;
-      const prevFetchedAt = playbackRef.current?.fetchedAt ?? Date.now();
+      const prevFetchedAt = playbackRef.current?.fetchedAt ?? now;
       const durationMs = playbackRef.current?.track?.durationMs ?? 0;
       setDisplayProgressMs(ms);
-      setPlayback((prev) => (prev ? { ...prev, progressMs: ms, fetchedAt: Date.now() } : prev));
+      if (playbackRef.current) {
+        playbackRef.current = { ...playbackRef.current, progressMs: ms, fetchedAt: now };
+      }
+      setPlayback((prev) => (prev ? { ...prev, progressMs: ms, fetchedAt: now } : prev));
       showHud(
         'seek',
         durationMs > 0 ? `${formatHudTime(ms)} / ${formatHudTime(durationMs)}` : formatHudTime(ms)
@@ -936,7 +1026,15 @@ export function App() {
       void runPlaybackAction(
         () => seekPlayback(ms),
         () => {
+          seekLockUntilRef.current = 0;
           setDisplayProgressMs(prevProgress);
+          if (playbackRef.current) {
+            playbackRef.current = {
+              ...playbackRef.current,
+              progressMs: prevProgress,
+              fetchedAt: prevFetchedAt,
+            };
+          }
           setPlayback((prev) =>
             prev ? { ...prev, progressMs: prevProgress, fetchedAt: prevFetchedAt } : prev
           );
@@ -946,10 +1044,11 @@ export function App() {
     [displayProgressMs, runPlaybackAction, showHud]
   );
 
-  // Guard against stuck isSeeking if a player view unmounts mid-drag
+  // Guard against stuck isSeeking / isAdjustingVolume if a player view unmounts mid-drag
   useEffect(() => {
     isSeekingRef.current = false;
     setIsSeeking(false);
+    isAdjustingVolumeRef.current = false;
   }, [settings.viewMode, settingsOpen]);
 
   const sendVolumeUpdate = useCallback(
@@ -1086,6 +1185,7 @@ export function App() {
 
     const target = !isLiked;
     checkSavedSeqRef.current += 1;
+    const seq = checkSavedSeqRef.current;
     lastCheckedTrackIdRef.current = trackId;
     setIsLiked(target);
     setLikeBusy(true);
@@ -1096,7 +1196,9 @@ export function App() {
         await removeSavedTrack(trackId);
       }
     } catch (err) {
-      setIsLiked(!target);
+      if (playbackRef.current?.track?.id === trackId && checkSavedSeqRef.current === seq) {
+        setIsLiked(!target);
+      }
       if (err instanceof SpotifyApiError) {
         setStatusMessage(err.message);
       }
@@ -1212,6 +1314,11 @@ export function App() {
     setAuthBusy(true);
     setAuthError(null);
     try {
+      authSessionSeqRef.current += 1;
+      if (actionRefreshTimerRef.current !== null) {
+        window.clearTimeout(actionRefreshTimerRef.current);
+        actionRefreshTimerRef.current = null;
+      }
       const status = await window.electronAPI.logout();
       setAuthStatus(status);
       checkSavedSeqRef.current += 1;

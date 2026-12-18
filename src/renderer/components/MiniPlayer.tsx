@@ -79,7 +79,6 @@ export function MiniPlayer({
     <div
       className="mini-player island-mode"
       onWheel={(e) => {
-        e.preventDefault();
         onVolumeWheel(e.deltaY);
       }}
     >

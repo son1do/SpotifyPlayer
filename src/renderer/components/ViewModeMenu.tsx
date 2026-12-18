@@ -63,20 +63,18 @@ export function ViewModeMenu({
   const iconSize = variant === 'mini' ? 11 : variant === 'cover' ? 12 : 13;
 
   const handleToggle = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        onBeforeOpen?.();
-        if (triggerRef.current) {
-          const rect = triggerRef.current.getBoundingClientRect();
-          setMenuPos({
-            top: Math.round(rect.bottom + 5),
-            right: Math.max(8, Math.round(window.innerWidth - rect.right)),
-          });
-        }
+    const next = !open;
+    if (next) {
+      onBeforeOpen?.();
+      if (triggerRef.current) {
+        const rect = triggerRef.current.getBoundingClientRect();
+        setMenuPos({
+          top: Math.round(rect.bottom + 5),
+          right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+        });
       }
-      return next;
-    });
+    }
+    setOpen(next);
   };
 
   const handleSelect = (mode: ViewMode) => {

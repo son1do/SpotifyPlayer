@@ -93,7 +93,6 @@ export function CoverPlayer({
     <div
       className={`cover-player ${isPlaying ? 'is-playing' : 'is-paused'}`}
       onWheel={(e) => {
-        e.preventDefault();
         onVolumeWheel(e.deltaY);
       }}
     >

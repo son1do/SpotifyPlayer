@@ -184,10 +184,15 @@ export function CosmicBackdrop({
   const isPlayingRef = useRef(isPlaying);
   const themeRef = useRef(theme);
   const accentRgbRef = useRef<string | null>(parseColorToRgbTuple(accentColor));
+  const renderStaticRef = useRef<(() => void) | null>(null);
   effectRef.current = effect;
   isPlayingRef.current = isPlaying;
   themeRef.current = theme;
   accentRgbRef.current = parseColorToRgbTuple(accentColor);
+
+  useEffect(() => {
+    renderStaticRef.current?.();
+  }, [effect, theme, accentColor]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -200,6 +205,7 @@ export function CosmicBackdrop({
     let rafId = 0;
     let lastTime = performance.now();
     let elapsedWave = 0;
+    let elapsedNebula = 0;
 
     const stars = createStars(48);
     const nebulaStars = createStars(20);
@@ -433,10 +439,11 @@ export function CosmicBackdrop({
 
       if (currentEffect === 'nebula') {
         const motion = isStatic ? 0 : playing ? 1 : 0.25;
+        elapsedNebula += dt * motion;
         const maxDim = Math.max(width, height);
 
         for (const cloud of nebulaClouds) {
-          const t = now * motion;
+          const t = elapsedNebula;
           const x = (cloud.cx + Math.sin(t * cloud.speedX + cloud.phase) * cloud.rx) * width;
           const y = (cloud.cy + Math.cos(t * cloud.speedY + cloud.phase) * cloud.ry) * height;
           const breathe = isStatic ? 1 : 0.92 + 0.08 * Math.sin(t * 0.0006 + cloud.phase);
@@ -600,11 +607,18 @@ export function CosmicBackdrop({
       startLoop();
     };
 
+    renderStaticRef.current = () => {
+      if (reducedMotionQuery.matches) {
+        renderFrame(performance.now(), 0, true);
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibility);
     reducedMotionQuery.addEventListener('change', handleReducedMotionChange);
     startLoop();
 
     return () => {
+      renderStaticRef.current = null;
       document.removeEventListener('visibilitychange', handleVisibility);
       reducedMotionQuery.removeEventListener('change', handleReducedMotionChange);
       if (rafId !== 0) {

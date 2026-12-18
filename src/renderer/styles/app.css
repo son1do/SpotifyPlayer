@@ -168,7 +168,7 @@ body,
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  background: color-mix(in srgb, var(--bg-popover) 88%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
   box-shadow:
     0 8px 22px rgba(0, 0, 0, 0.38),
@@ -2031,12 +2031,12 @@ body,
 }
 
 .cover-player:hover .cover-actions,
-.cover-actions:has(.view-mode-dropdown) {
+.cover-actions:has(.view-mode-trigger.is-active) {
   opacity: 1;
   background: rgba(0, 0, 0, 0.62);
 }
 
-.cover-actions:has(.view-mode-dropdown) {
+.cover-actions:has(.view-mode-trigger.is-active) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -2641,7 +2641,7 @@ body,
 
 .update-dot.is-warning {
   background: var(--danger);
-  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 8px rgba(248, 113, 113, 0.65);
+  box-shadow: 0 0 0 2px var(--bg-surface), 0 0 8px rgba(248, 113, 113, 0.65);
 }
 
 /* View mode dropdown menu */
@@ -2890,7 +2890,7 @@ body,
 }
 
 .exp-vinyl-disc.is-spinning .vinyl-grooves {
-  animation: vinyl-spin 11s linear infinite;
+  animation: spin 11s linear infinite;
 }
 
 /* Album context glass chip */

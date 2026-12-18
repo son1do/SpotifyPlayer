@@ -253,6 +253,36 @@ export function ExpandedPlayer({
 
   // Queued confirmation feedback
   const [queuedUri, setQueuedUri] = useState<string | null>(null);
+  const queuedTimerRef = useRef<number | null>(null);
+  const addModalCloseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (queuedTimerRef.current !== null) {
+        window.clearTimeout(queuedTimerRef.current);
+      }
+      if (addModalCloseTimerRef.current !== null) {
+        window.clearTimeout(addModalCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!addTargetTrack && !devicesOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (addModalCloseTimerRef.current !== null) {
+          window.clearTimeout(addModalCloseTimerRef.current);
+          addModalCloseTimerRef.current = null;
+        }
+        setAddTargetTrack(null);
+        setAddedPlaylistId(null);
+        setDevicesOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [addTargetTrack, devicesOpen]);
 
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const activeLyricRef = useRef<HTMLButtonElement | null>(null);
@@ -629,13 +659,21 @@ export function ExpandedPlayer({
     const ok = await onAddToQueue(uri);
     if (!ok) return;
     setQueuedUri(uri);
-    window.setTimeout(() => {
+    if (queuedTimerRef.current !== null) {
+      window.clearTimeout(queuedTimerRef.current);
+    }
+    queuedTimerRef.current = window.setTimeout(() => {
+      queuedTimerRef.current = null;
       setQueuedUri((prev) => (prev === uri ? null : prev));
     }, 1500);
   };
 
   const handleOpenAddToPlaylist = (e: React.MouseEvent, target: SpotifyTrack) => {
     e.stopPropagation();
+    if (addModalCloseTimerRef.current !== null) {
+      window.clearTimeout(addModalCloseTimerRef.current);
+      addModalCloseTimerRef.current = null;
+    }
     setAddTargetTrack(target);
     setAddedPlaylistId(null);
     setAddPlaylistError(null);
@@ -653,7 +691,11 @@ export function ExpandedPlayer({
     try {
       await addTrackToPlaylist(playlistId, addTargetTrack.uri);
       setAddedPlaylistId(playlistId);
-      window.setTimeout(() => {
+      if (addModalCloseTimerRef.current !== null) {
+        window.clearTimeout(addModalCloseTimerRef.current);
+      }
+      addModalCloseTimerRef.current = window.setTimeout(() => {
+        addModalCloseTimerRef.current = null;
         setAddTargetTrack(null);
         setAddedPlaylistId(null);
       }, 850);
@@ -715,6 +757,7 @@ export function ExpandedPlayer({
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               onPlay(item);
@@ -1138,7 +1181,12 @@ export function ExpandedPlayer({
                 value={volumePercent}
                 disabled={!playback || !supportsVolume}
                 style={{ '--range-progress': `${volumePercent}%` } as React.CSSProperties}
-                onPointerDown={() => {
+                onPointerDown={(e) => {
+                  try {
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                  } catch {
+                    // Ignore if pointer capture is unavailable
+                  }
                   setVolumeTooltipVisible(true);
                   onVolumeStart();
                 }}

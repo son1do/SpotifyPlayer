@@ -61,6 +61,7 @@ export function WaveformSeekBar({
     const el = trackRef.current;
     if (!el) return 0;
     const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
     return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
   };
 
@@ -86,8 +87,10 @@ export function WaveformSeekBar({
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
     setDragging(false);
-    const ratio = getRatioFromClientX(e.clientX);
-    onSeekCommit(Math.round(durationMs * ratio));
+    if (!disabled && durationMs > 0) {
+      const ratio = getRatioFromClientX(e.clientX);
+      onSeekCommit(Math.round(durationMs * ratio));
+    }
     const el = trackRef.current;
     if (el) {
       const rect = el.getBoundingClientRect();
@@ -106,8 +109,29 @@ export function WaveformSeekBar({
     if (!dragging) return;
     setDragging(false);
     setHoverRatio(null);
-    const ratio = getRatioFromClientX(e.clientX);
-    onSeekCommit(Math.round(durationMs * ratio));
+    if (!disabled && durationMs > 0) {
+      const ratio = getRatioFromClientX(e.clientX);
+      onSeekCommit(Math.round(durationMs * ratio));
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || durationMs <= 0) return;
+    const stepMs = 5_000;
+    let nextMs: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      nextMs = Math.min(durationMs, progressMs + stepMs);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      nextMs = Math.max(0, progressMs - stepMs);
+    } else if (e.key === 'Home') {
+      nextMs = 0;
+    } else if (e.key === 'End') {
+      nextMs = durationMs;
+    }
+    if (nextMs !== null) {
+      e.preventDefault();
+      onSeekCommit(nextMs);
+    }
   };
 
   const handlePointerLeave = () => {
@@ -129,6 +153,7 @@ export function WaveformSeekBar({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onPointerLeave={handlePointerLeave}
+        onKeyDown={handleKeyDown}
         role="slider"
         tabIndex={disabled ? -1 : 0}
         aria-label="再生位置"

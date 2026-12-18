@@ -571,7 +571,14 @@ export function FullPlayer({
             value={volumePercent}
             disabled={!playback || !supportsVolume}
             style={{ '--range-progress': `${volumePercent}%` } as React.CSSProperties}
-            onPointerDown={onVolumeStart}
+            onPointerDown={(e) => {
+              try {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+              } catch {
+                // Ignore if pointer capture is unavailable
+              }
+              onVolumeStart();
+            }}
             onChange={(e) => onVolumeChange(Number(e.target.value))}
             onPointerUp={(e) => onVolumeCommit(Number(e.currentTarget.value))}
             onPointerCancel={(e) => onVolumeCommit(Number(e.currentTarget.value))}

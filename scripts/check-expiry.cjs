@@ -44,16 +44,22 @@ if (fs.existsSync(vmpMetaPath)) {
     if (!meta.signed) {
       console.log(`[WARN] VMP 署名 (release): 未署名 (${meta.reason || 'unknown'})`);
     } else if (meta.expiresAt) {
-      const daysLeft = Math.ceil((Date.parse(meta.expiresAt) - Date.now()) / DAY_MS);
-      const ymd = formatYmd(meta.expiresAt);
-      if (daysLeft <= 0) {
-        console.log(`[FAIL] VMP 署名 (release): 期限切れ (${ymd} に失効) → 再ビルドが必要です`);
-        hasIssue = true;
-      } else if (daysLeft <= WARNING_DAYS) {
-        console.log(`[WARN] VMP 署名 (release): 残り ${daysLeft} 日 (${ymd} まで) → 早めの再ビルド推奨`);
+      const expMs = Date.parse(meta.expiresAt);
+      if (Number.isNaN(expMs)) {
+        console.log(`[WARN] VMP 署名 (release): 有効期限の形式が不正です (${meta.expiresAt})`);
         hasIssue = true;
       } else {
-        console.log(`[ OK ] VMP 署名 (release): 有効（残り ${daysLeft} 日 / ${ymd} まで）`);
+        const daysLeft = Math.ceil((expMs - Date.now()) / DAY_MS);
+        const ymd = formatYmd(meta.expiresAt);
+        if (daysLeft <= 0) {
+          console.log(`[FAIL] VMP 署名 (release): 期限切れ (${ymd} に失効) → 再ビルドが必要です`);
+          hasIssue = true;
+        } else if (daysLeft <= WARNING_DAYS) {
+          console.log(`[WARN] VMP 署名 (release): 残り ${daysLeft} 日 (${ymd} まで) → 早めの再ビルド推奨`);
+          hasIssue = true;
+        } else {
+          console.log(`[ OK ] VMP 署名 (release): 有効（残り ${daysLeft} 日 / ${ymd} まで）`);
+        }
       }
     } else {
       console.log('[ OK ] VMP 署名 (release): 署名済み（期限情報なし）');

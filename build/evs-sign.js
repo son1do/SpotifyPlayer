@@ -40,18 +40,17 @@ exports.default = async function afterSign(context) {
   }
 
   const appOutDir = context.appOutDir;
+  const requireSign = process.env.REQUIRE_EVS_SIGN === '1';
 
   if (
     process.env.SKIP_EVS_SIGN === '1' ||
-    process.env.GITHUB_ACTIONS === 'true' ||
-    process.env.CI === 'true'
+    (!requireSign && (process.env.GITHUB_ACTIONS === 'true' || process.env.CI === 'true'))
   ) {
     console.log('[EVS] CI / SKIP_EVS_SIGN 環境のため VMP 署名をスキップします。');
     writeVmpMeta(appOutDir, { signed: false, reason: 'skipped-ci' });
     return;
   }
 
-  const requireSign = process.env.REQUIRE_EVS_SIGN === '1';
   const pythonCmd = findPythonCommand();
   if (!pythonCmd) {
     const msg = '[EVS] Python が見つからないため VMP 署名をスキップしました。';

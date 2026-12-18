@@ -46,59 +46,88 @@ function parseLrc(lrc: string): LyricLine[] {
   return lines;
 }
 
+const LYRICS_FETCH_TIMEOUT_MS = 8_000;
+const inFlightLyrics = new Map<string, Promise<LyricLine[]>>();
+
+async function fetchWithTimeout(url: string): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), LYRICS_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
 export async function fetchSyncedLyrics(track: SpotifyTrack): Promise<LyricLine[]> {
   const cached = lyricsCache.get(track.id);
   if (cached) return cached;
 
-  const primaryArtist = track.artists.split(',')[0]?.trim() || track.artists;
-  const durationSec = Math.round(track.durationMs / 1000);
+  const existing = inFlightLyrics.get(track.id);
+  if (existing) return existing;
 
-  let hadTransientError = false;
+  const task = (async (): Promise<LyricLine[]> => {
+    const primaryArtist = track.artists.split(',')[0]?.trim() || track.artists;
+    const durationSec = Math.round(track.durationMs / 1000);
 
+    let hadTransientError = false;
+
+    try {
+      const getParams = new URLSearchParams({
+        track_name: track.name,
+        artist_name: primaryArtist,
+        ...(track.albumName ? { album_name: track.albumName } : {}),
+        ...(durationSec > 0 ? { duration: String(durationSec) } : {}),
+      });
+
+      const res = await fetchWithTimeout(`https://lrclib.net/api/get?${getParams.toString()}`);
+      if (res.ok) {
+        const data = (await res.json()) as LrcLibResponse;
+        if (data.syncedLyrics) {
+          const parsed = parseLrc(data.syncedLyrics);
+          lyricsCache.set(track.id, parsed);
+          return parsed;
+        }
+      } else if (res.status === 429 || res.status >= 500) {
+        hadTransientError = true;
+      }
+
+      const searchParams = new URLSearchParams({
+        track_name: track.name,
+        artist_name: primaryArtist,
+      });
+      const searchRes = await fetchWithTimeout(
+        `https://lrclib.net/api/search?${searchParams.toString()}`
+      );
+      if (searchRes.ok) {
+        const candidates = (await searchRes.json()) as LrcLibResponse[];
+        const hit = candidates.find((item) => Boolean(item.syncedLyrics));
+        if (hit?.syncedLyrics) {
+          const parsed = parseLrc(hit.syncedLyrics);
+          lyricsCache.set(track.id, parsed);
+          return parsed;
+        }
+      } else if (searchRes.status === 429 || searchRes.status >= 500) {
+        hadTransientError = true;
+      }
+    } catch {
+      hadTransientError = true;
+    }
+
+    if (!hadTransientError) {
+      lyricsCache.set(track.id, []);
+    }
+    return [];
+  })();
+
+  inFlightLyrics.set(track.id, task);
   try {
-    const getParams = new URLSearchParams({
-      track_name: track.name,
-      artist_name: primaryArtist,
-      ...(track.albumName ? { album_name: track.albumName } : {}),
-      ...(durationSec > 0 ? { duration: String(durationSec) } : {}),
-    });
-
-    const res = await fetch(`https://lrclib.net/api/get?${getParams.toString()}`);
-    if (res.ok) {
-      const data = (await res.json()) as LrcLibResponse;
-      if (data.syncedLyrics) {
-        const parsed = parseLrc(data.syncedLyrics);
-        lyricsCache.set(track.id, parsed);
-        return parsed;
-      }
-    } else if (res.status === 429 || res.status >= 500) {
-      hadTransientError = true;
+    return await task;
+  } finally {
+    if (inFlightLyrics.get(track.id) === task) {
+      inFlightLyrics.delete(track.id);
     }
-
-    const searchParams = new URLSearchParams({
-      track_name: track.name,
-      artist_name: primaryArtist,
-    });
-    const searchRes = await fetch(`https://lrclib.net/api/search?${searchParams.toString()}`);
-    if (searchRes.ok) {
-      const candidates = (await searchRes.json()) as LrcLibResponse[];
-      const hit = candidates.find((item) => Boolean(item.syncedLyrics));
-      if (hit?.syncedLyrics) {
-        const parsed = parseLrc(hit.syncedLyrics);
-        lyricsCache.set(track.id, parsed);
-        return parsed;
-      }
-    } else if (searchRes.status === 429 || searchRes.status >= 500) {
-      hadTransientError = true;
-    }
-  } catch {
-    hadTransientError = true;
   }
-
-  if (!hadTransientError) {
-    lyricsCache.set(track.id, []);
-  }
-  return [];
 }
 
 export function getCurrentLyricIndex(lines: LyricLine[], progressMs: number): number {

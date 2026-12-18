@@ -57,14 +57,38 @@ async function requestSpotify<T>(
     throw new SpotifyApiError('Spotifyにログインしてください。', 401);
   }
 
-  const response = await fetch(`${SPOTIFY_API_BASE}${path}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options.headers,
-    },
-  });
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+
+  let response: Response;
+  try {
+    response = await fetch(`${SPOTIFY_API_BASE}${path}`, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError' && !externalSignal?.aborted) {
+      throw new SpotifyApiError('Spotify API への接続がタイムアウトしました。', 504);
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
 
   if (response.status === 204 && allowNoContent) {
     consecutiveRateLimits = 0;
@@ -88,15 +112,21 @@ async function requestSpotify<T>(
       );
     }
     if (response.status === 429) {
-      consecutiveRateLimits += 1;
+      const now = Date.now();
+      if (now >= globalRateLimitUntil) {
+        consecutiveRateLimits += 1;
+      }
       const headerVal = Number(response.headers.get('Retry-After'));
-      const baseRetry = Number.isFinite(headerVal) && headerVal > 0 ? Math.ceil(headerVal) : 10;
-      const backoffSec = Math.min(60, Math.max(baseRetry, 10 * consecutiveRateLimits));
-      globalRateLimitUntil = Date.now() + backoffSec * 1000;
+      const hasRetryAfter = Number.isFinite(headerVal) && headerVal > 0;
+      const backoffSec = hasRetryAfter
+        ? Math.min(300, Math.ceil(headerVal))
+        : Math.min(60, 10 * Math.max(1, consecutiveRateLimits));
+      globalRateLimitUntil = Math.max(globalRateLimitUntil, now + backoffSec * 1000);
+      const effectiveWaitSec = Math.max(1, Math.ceil((globalRateLimitUntil - now) / 1000));
       throw new SpotifyApiError(
-        `APIリクエスト上限に達しました（${backoffSec} 秒後に自動再開します）`,
+        `APIリクエスト上限に達しました（${effectiveWaitSec} 秒後に自動再開します）`,
         429,
-        backoffSec
+        effectiveWaitSec
       );
     }
 

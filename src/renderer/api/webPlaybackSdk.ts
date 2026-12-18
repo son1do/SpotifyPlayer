@@ -59,15 +59,23 @@ function loadSpotifyWebPlaybackSdk(): Promise<SpotifySdkNamespace> {
       el?.remove();
     };
 
+    const prevReady = window.onSpotifyWebPlaybackSDKReady;
+    const restoreReadyCallback = () => {
+      if (window.onSpotifyWebPlaybackSDKReady === handleReady) {
+        window.onSpotifyWebPlaybackSDKReady = prevReady;
+      }
+    };
+
     const timeoutId = window.setTimeout(() => {
+      restoreReadyCallback();
       sdkLoadPromise = null;
       removeExistingScript();
       reject(new Error('Spotify Web Playback SDK の読み込みがタイムアウトしました'));
     }, 15_000);
 
-    const prevReady = window.onSpotifyWebPlaybackSDKReady;
-    window.onSpotifyWebPlaybackSDKReady = () => {
+    const handleReady = () => {
       window.clearTimeout(timeoutId);
+      restoreReadyCallback();
       prevReady?.();
       if (window.Spotify?.Player) {
         resolve(window.Spotify);
@@ -78,19 +86,20 @@ function loadSpotifyWebPlaybackSdk(): Promise<SpotifySdkNamespace> {
       }
     };
 
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${SDK_SCRIPT_URL}"]`);
-    if (!existing) {
-      const script = document.createElement('script');
-      script.src = SDK_SCRIPT_URL;
-      script.async = true;
-      script.onerror = () => {
-        window.clearTimeout(timeoutId);
-        sdkLoadPromise = null;
-        script.remove();
-        reject(new Error('Spotify Web Playback SDK スクリプトの取得に失敗しました'));
-      };
-      document.body.appendChild(script);
-    }
+    window.onSpotifyWebPlaybackSDKReady = handleReady;
+
+    removeExistingScript();
+    const script = document.createElement('script');
+    script.src = SDK_SCRIPT_URL;
+    script.async = true;
+    script.onerror = () => {
+      window.clearTimeout(timeoutId);
+      restoreReadyCallback();
+      sdkLoadPromise = null;
+      script.remove();
+      reject(new Error('Spotify Web Playback SDK スクリプトの取得に失敗しました'));
+    };
+    document.body.appendChild(script);
   });
 
   return sdkLoadPromise;
@@ -220,9 +229,11 @@ export function startWebPlaybackPlayer(options: {
       });
 
       player = instance;
+      let currentDeviceId: string | null = null;
 
       instance.addListener('ready', (payload) => {
         const deviceId = typeof payload.device_id === 'string' ? payload.device_id : null;
+        currentDeviceId = deviceId;
         emit({
           state: 'ready',
           deviceId,
@@ -232,6 +243,7 @@ export function startWebPlaybackPlayer(options: {
       });
 
       instance.addListener('not_ready', () => {
+        currentDeviceId = null;
         emit({
           state: 'loading',
           deviceId: null,
@@ -241,6 +253,7 @@ export function startWebPlaybackPlayer(options: {
       });
 
       instance.addListener('initialization_error', (payload) => {
+        currentDeviceId = null;
         const msg = typeof payload.message === 'string' ? payload.message : 'Unknown error';
         emit({
           state: 'error',
@@ -251,6 +264,7 @@ export function startWebPlaybackPlayer(options: {
       });
 
       instance.addListener('authentication_error', (payload) => {
+        currentDeviceId = null;
         const msg = typeof payload.message === 'string' ? payload.message : 'Unknown error';
         emit({
           state: 'error',
@@ -261,6 +275,7 @@ export function startWebPlaybackPlayer(options: {
       });
 
       instance.addListener('account_error', (payload) => {
+        currentDeviceId = null;
         const msg = typeof payload.message === 'string' ? payload.message : 'Unknown error';
         emit({
           state: 'error',
@@ -273,8 +288,8 @@ export function startWebPlaybackPlayer(options: {
       instance.addListener('playback_error', (payload) => {
         const msg = typeof payload.message === 'string' ? payload.message : 'Unknown error';
         emit({
-          state: 'error',
-          deviceId: null,
+          state: currentDeviceId ? 'ready' : 'error',
+          deviceId: currentDeviceId,
           deviceName: DEVICE_NAME,
           message: `再生エラー (DRM/VMP の可能性): ${msg}`,
         });

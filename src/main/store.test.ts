@@ -101,4 +101,23 @@ describe('main/store settings persistence', () => {
     expect(loaded.theme).toBe('dark');
     expect(loaded.volumePercent).toBe(50);
   });
+
+  it('handles non-string clientId without discarding other valid settings', () => {
+    const settingsFile = path.join(tempUserDataDir, 'settings.json');
+    fs.writeFileSync(
+      settingsFile,
+      JSON.stringify({
+        clientId: 12345,
+        theme: 'light',
+        volumePercent: 64,
+        windowPosition: { x: 100.4, y: 200.6 },
+      }),
+      'utf8'
+    );
+    const loaded = loadSettings();
+    expect(loaded.clientId).toBe('');
+    expect(loaded.theme).toBe('light');
+    expect(loaded.volumePercent).toBe(64);
+    expect(loaded.windowPosition).toEqual({ x: 100, y: 201 });
+  });
 });

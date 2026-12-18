@@ -92,6 +92,7 @@ async function requestSpotify<T>(
 
   if (response.status === 204 && allowNoContent) {
     consecutiveRateLimits = 0;
+  globalRateLimitUntil = 0;
     return null;
   }
 
@@ -143,6 +144,7 @@ async function requestSpotify<T>(
   }
 
   consecutiveRateLimits = 0;
+  globalRateLimitUntil = 0;
 
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {

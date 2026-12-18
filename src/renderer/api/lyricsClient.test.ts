@@ -137,5 +137,28 @@ describe('lyricsClient', () => {
       expect(await fetchSyncedLyrics(track)).toEqual([]);
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+
+    it('deduplicates concurrent in-flight fetches for the same track', async () => {
+      let resolveFetch!: (res: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(pending);
+
+      const track = makeTrack('track-concurrent');
+      const p1 = fetchSyncedLyrics(track);
+      const p2 = fetchSyncedLyrics(track);
+      resolveFetch(
+        new Response(JSON.stringify({ syncedLyrics: '[00:02.00] Shared' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1).toEqual([{ timeMs: 2_000, text: 'Shared' }]);
+      expect(r2).toEqual(r1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

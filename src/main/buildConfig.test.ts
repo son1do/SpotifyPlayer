@@ -60,8 +60,10 @@ describe('electron-builder VMP & icon config regression tests', () => {
       ).toEqual([]);
       expect(fs.existsSync(path.join(tmpDir, oldPortable))).toBe(true);
 
-      // 現在バージョンの成果物が存在すれば旧バージョンのみ削除される
+      // 現在バージョンの成果物が存在すれば旧バージョンのみ削除される（ハイフン複数含む現行名も誤削除しない）
+      const newArchPortable = 'Spotify Mini Player-0.1.1-win-x64-portable.exe';
       fs.writeFileSync(path.join(tmpDir, newPortable), 'dummy');
+      fs.writeFileSync(path.join(tmpDir, newArchPortable), 'dummy');
       const removed = cleanOldReleases({
         outDir: tmpDir,
         productName: 'Spotify Mini Player',
@@ -69,6 +71,7 @@ describe('electron-builder VMP & icon config regression tests', () => {
       });
       expect(removed.sort()).toEqual([oldPortable, oldSetup, oldBlockmap].sort());
       expect(fs.existsSync(path.join(tmpDir, newPortable))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, newArchPortable))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, latestYml))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, oldPortable))).toBe(false);
     } finally {

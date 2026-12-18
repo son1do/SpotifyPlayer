@@ -140,4 +140,18 @@ describe('spotifyClient', () => {
     expect(await getPlaybackState()).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('respects Retry-After values longer than 60 seconds on 429', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(null, {
+        status: 429,
+        headers: { 'Retry-After': '90' },
+      })
+    );
+
+    await expect(getPlaybackState()).rejects.toMatchObject({ status: 429, retryAfterSeconds: 90 });
+    expect(getRateLimitRemainingSeconds()).toBeGreaterThanOrEqual(90);
+    vi.advanceTimersByTime(91_000);
+    expect(getRateLimitRemainingSeconds()).toBe(0);
+  });
 });

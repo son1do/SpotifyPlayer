@@ -1,6 +1,6 @@
 {
   "name": "spotify-mini-player",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Compact always-on-top desktop mini player for Spotify",
   "private": true,
   "main": "dist/main/main/main.js",

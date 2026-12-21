@@ -138,7 +138,7 @@ Spotify Web Playback SDK で単体再生を行う場合、Spotify の DRM ライ
 - **Dependabot（`.github/dependabot.yml` / `dependabot-auto-merge.yml`）**: 毎日 09:00 JST・3 日間クールダウンで npm / GitHub Actions の minor・patch 更新をグループ化し、CI 通過後に自動マージ。
 - **セキュリティスキャン（`secret-scan.yml` / `codeql.yml` / `dependency-review.yml`）**: Gitleaks によるシークレット漏洩検知、CodeQL 静的解析、PR 時の高深刻度脆弱性ブロックを自動実行。
 - **タグ指定リリース（`.github/workflows/release-on-tag.yml`）**: `v*` タグの push または手動実行で Windows ポータブル版・インストーラー版をビルドし、`.github/release.yml` のカテゴリ分類付きで GitHub Releases へ公開・上書き添付します。
-- **週 1 自動リリース（`.github/workflows/weekly-release.yml`）**: 毎週月曜 09:17 JST に前回タグ以降の更新有無を確認し、変更がある場合のみパッチバージョンを自動更新して保護ブランチ対応のリリース PR（Auto-Merge）を作成、タグ push と GitHub Releases 公開まで完走します（手動 `force` 実行も可）。
+- **週 1 自動リリース（`.github/workflows/weekly-release.yml`）**: 毎週月曜 12:37 JST（予備: 18:37 JST）に前回タグ以降の更新有無を確認し、変更がある場合のみパッチバージョンを自動更新して保護ブランチ対応のリリース PR（Auto-Merge）を作成、タグ push と GitHub Releases 公開まで完走します（手動 `force` 実行も可）。
 - **任意のリポジトリ Secrets / Variables**:
   - Secret `GEMINI_API_KEY`: CI 自動修復（`ci-autofix.yml`）を有効化
   - Secret `DISCORD_CI_WEBHOOK_URL`: CI 失敗・シークレット検知時の Discord 通知を有効化

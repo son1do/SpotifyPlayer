@@ -25,7 +25,7 @@
   "dependencies": {
     "@fontsource-variable/noto-sans-jp": "^5.3.2",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
@@ -40,7 +40,7 @@
     "electron": "https://github.com/castlabs/electron-releases/archive/refs/tags/v45.5.0%2Bwvcus.tar.gz",
     "electron-builder": "^26.18.0",
     "jsdom": "^31.3.0",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "wait-on": "^9.5.1"

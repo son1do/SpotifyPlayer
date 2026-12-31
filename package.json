@@ -90,5 +90,10 @@
       "shortcutName": "Spotify Mini Player",
       "artifactName": "${productName}-${version}-setup.${ext}"
     }
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <=11.0.7": "^11.0.31",
+    "semver@>=7.0.0 <=7.8.5": "^7.8.6",
+    "tar@<=8.2.0": "^8.2.3"
   }
 }
